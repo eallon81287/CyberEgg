@@ -32,7 +32,7 @@
 
 ## What is CyberEgg?
 
-**CyberEgg** is a local-only Windows desktop widget that tucks your "daily perks / free quotas" into a Dynamic Island at the top edge of your screen: drag in a shortcut or URL to create an egg, click once to mark it claimed, get a visual flash when a cycle resets, and open or close the corresponding app with one click.
+**CyberEgg** is a local-only Windows desktop widget that tucks your "daily perks / free quotas" into a Dynamic Island at the top edge of your screen: drag an app `.exe`, shortcut, or URL straight in and it is recognized automatically — click once to mark it claimed, get a visual flash when a cycle resets, and open or close the corresponding app with one click.
 
 It is not tied to any platform and never claims anything on your behalf — every state is confirmed by you, and all data stays on your own computer.
 
@@ -42,7 +42,7 @@ It is not tied to any platform and never claims anything on your behalf — ever
 
 | Capability | Description |
 |---|---|
-| **Drag-and-drop eggs** | Drop a `.lnk` shortcut, drop a URL, or type one in; icons and default names are resolved automatically, with rename, account note, and duplicate checks. |
+| **Drag-and-drop recognition** | Drop an app `.exe`, a `.lnk` shortcut, or a URL straight onto the island and it is recognized automatically — app name, system icon, or domain; typing a URL also works, plus rename, account note, and duplicate checks. |
 | **One-click claim / undo** | Four states: pending / claimed / no-egg / retry; one count per reset cycle, and undo precisely rolls back count and timestamps. |
 | **Per-egg reset cycles** | Rolling 24 hours (default) or a daily fixed `HH:MM` boundary; each egg returns to pending when its cycle ends. |
 | **QQ-style edge sliver island** | Idle state shows only a 6px sliver at the top edge; hover ~110ms or click to expand, move away ~500ms to collapse; multi-monitor aware. |

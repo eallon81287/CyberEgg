@@ -34,6 +34,7 @@ The app also uses a Windows named mutex for single-instance protection: launchin
 
 ## Creating and Editing Eggs
 
+- **Drop an app `.exe` straight onto the capsule**: drag an app executable from Explorer/Desktop into the island and it is recognized automatically — the file name becomes the egg name, the system shell icon is used, and "Open / one-click close" works for it afterwards.
 - **Drop a `.lnk` shortcut onto the capsule**: keeps the original `.lnk` path for launching (arguments, working directory, and UWP properties are handled natively by Windows); the resolved exe path stored in `icon_source` is only used to fetch icons.
 - **Drop a URL from the browser address bar**: accepts non-local http/https URLs (validated via `url.toString()`), and plain-text URL drops; the default name is derived from the domain.
 - **Type a URL egg**: clicking "＋ 网址蛋" **asks for the URL first** (auto-prepends `https://`, trims spaces, rejects empty hosts/bad ports/embedded credentials), then proposes a default name from the domain for confirmation or editing (Enter accepts the default).

@@ -11,6 +11,10 @@ import subprocess
 import sys
 import tempfile
 
+# 兼容英文 Windows 控制台（如 GitHub Actions cp1252）：统一按 UTF-8 输出
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = [
@@ -22,6 +26,8 @@ SCRIPTS = [
 
 env = os.environ.copy()
 env["QT_QPA_PLATFORM"] = "offscreen"
+env["PYTHONUTF8"] = "1"
+env["PYTHONIOENCODING"] = "utf-8"
 env.setdefault("TEMP", tempfile.gettempdir())
 env.setdefault("TMP", tempfile.gettempdir())
 

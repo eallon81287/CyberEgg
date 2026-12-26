@@ -25,4 +25,6 @@ jobs:
       - name: Run tests (offscreen, offline)
         env:
           QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: utf-8
         run: python tests/run_all.py

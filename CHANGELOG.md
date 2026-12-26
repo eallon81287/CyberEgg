@@ -24,3 +24,5 @@
 - 示例截图改为合成示例数据，README 补充快速开始、截图、目录结构、许可证与致谢。
 - 仓库首页美化：自绘深色矢量横幅 `docs/banner.svg`、自托管状态徽章 `docs/badges/`、截图居中排版，
   完整交互与部署细则移至 `docs/USAGE.md`，首页聚焦亮点、快速开始与贡献入口。
+- 多语言首页：新增英文首页 `README.en.md`、英文横幅 `docs/banner.en.svg` 与英文手册 `docs/USAGE.en.md`，
+  中英文页面顶部可一键切换。

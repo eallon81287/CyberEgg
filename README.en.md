@@ -1,0 +1,206 @@
+<p align="center">
+  <a href="README.md">简体中文</a> · <b>English</b>
+</p>
+
+<p align="center">
+  <img src="docs/banner.en.svg" alt="CyberEgg · Dynamic Island for Windows" width="100%">
+</p>
+
+<p align="center">
+  <img alt="license: MIT" src="docs/badges/license.svg">
+  <img alt="python: 3.10+" src="docs/badges/python.svg">
+  <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
+  <img alt="tests: 90 passed" src="docs/badges/tests.svg">
+  <img alt="PRs: welcome" src="docs/badges/prs.svg">
+</p>
+
+<p align="center">
+  <strong>Top-edge Dynamic Island for Windows</strong> · Daily perks / free-quota check-in tracker &amp; reminder<br>
+  No platform business APIs · No auto-claiming · No account · No telemetry · All data stays local
+</p>
+
+<p align="center">
+  <a href="#quick-start"><b>Quick Start</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#codex-global-reset-radar"><b>Codex Reset Radar</b></a> ·
+  <a href="#tests"><b>Tests</b></a> ·
+  <a href="#contributing"><b>Contributing</b></a>
+</p>
+
+---
+
+## What is CyberEgg?
+
+**CyberEgg** is a local-only Windows desktop widget that tucks your "daily perks / free quotas" into a Dynamic Island at the top edge of your screen: drag in a shortcut or URL to create an egg, click once to mark it claimed, get a visual flash when a cycle resets, and open or close the corresponding app with one click.
+
+It is not tied to any platform and never claims anything on your behalf — every state is confirmed by you, and all data stays on your own computer.
+
+> Note: The in-app interface is currently in Simplified Chinese. Documentation is available in both [简体中文](README.md) and English.
+
+## Features
+
+| Capability | Description |
+|---|---|
+| **Drag-and-drop eggs** | Drop a `.lnk` shortcut, drop a URL, or type one in; icons and default names are resolved automatically, with rename, account note, and duplicate checks. |
+| **One-click claim / undo** | Four states: pending / claimed / no-egg / retry; one count per reset cycle, and undo precisely rolls back count and timestamps. |
+| **Per-egg reset cycles** | Rolling 24 hours (default) or a daily fixed `HH:MM` boundary; each egg returns to pending when its cycle ends. |
+| **QQ-style edge sliver island** | Idle state shows only a 6px sliver at the top edge; hover ~110ms or click to expand, move away ~500ms to collapse; multi-monitor aware. |
+| **Non-intrusive reminders** | Visual flashing first, optional sound muted globally from three sync points; daily reminder never forces a popup; system tray fallback. |
+| **Open / one-click close** | Inline button cycles "Opening → Close → Closing"; sends `WM_CLOSE` first and never force-kills when a visible confirmation dialog exists. |
+| **Codex Reset Radar** | Keyless public APIs track OpenAI's global Codex quota resets; new resets slide out a gold-bordered island capsule + sliver flash + tray balloon + sound without expanding the full panel. |
+| **Local & recoverable** | Plain-text local storage with atomic writes, automatic backup, and corruption protection; no account, no telemetry, no platform APIs. |
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/panel.png" width="340" alt="Main panel: Opening / Closing / Open">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/codex-alert.png" width="340" alt="Codex new reset alert panel">
+</p>
+<p align="center"><sub><b>Main panel</b> (Opening / Closing / Open) &nbsp;·&nbsp; <b>Codex new reset alert</b></sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/codex-peek-capsule.png" width="300" alt="Dynamic Island capsule notification">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/codex-detail.png" width="380" alt="Codex reset details dialog">
+</p>
+<p align="center"><sub><b>Island capsule notification</b> (without expanding the panel) &nbsp;·&nbsp; <b>Reset details dialog</b></sub></p>
+
+> All screenshots use synthetic sample data and do not represent any real user's app list.
+
+## Quick Start
+
+### Requirements
+
+| Item | Requirement |
+|---|---|
+| OS | Windows 10 / 11 (uses Win32 APIs and the system tray; macOS / Linux are not supported) |
+| Python | 3.10 or newer |
+| Dependencies | `PyQt6>=6.6`, `pywin32>=306` (see [`requirements.txt`](requirements.txt)) |
+
+### Three steps
+
+```powershell
+git clone https://github.com/eallon81287/CyberEgg.git CyberEgg
+cd CyberEgg
+python -m pip install -r requirements.txt
+python cyber_egg.py
+```
+
+On first launch a local `data.json` is created automatically; the app idles as a 6px sliver at the top edge of the screen — hover or click it to expand. Use `pythonw cyber_egg.py` to run without a console window.
+
+### Autostart (optional)
+
+Use the bundled script to register a logon scheduled task and create a desktop shortcut (the script locates its own directory, so it works from any path):
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
+```
+
+> The script picks a `pythonw.exe` that really has the dependencies, gracefully stops old instances, and keeps a single scheduled task `CyberEggIsland`. If first-time registration is denied, run PowerShell as Administrator. See [Autostart and Deployment](docs/USAGE.en.md#autostart-and-deployment).
+
+## Codex Global Reset Radar
+
+Tracks **OpenAI's extra quota resets for all Codex users** (full resets, banked resets, partial resets) and shows historical average intervals plus a 7-day reference probability.
+
+- **Sources**: primary [GPT Resets](https://gpt-resets.com/) (CC BY 4.0), automatically falling back to [Codex Resets](https://codex-resets.com/); both are keyless, deduplicated by tweet ID so switching sources never double-alerts.
+- **Polling**: background async fetch every 5 minutes without blocking animations; the panel's "Refresh" button syncs manually (20s cooldown).
+- **The first launch only records a baseline**, so old resets never trigger alerts. When a new reset is detected:
+  - A gold-bordered capsule slides out from the 6px sliver — "⚡ Codex 全员重置 · 点我查看" — for about 9 seconds (hovering extends it, clicking it expands the panel);
+  - The sliver's bottom line breathes between cyan and gold, with a tray balloon and a sound (controlled by the mute switch);
+  - Clicking the capsule, or "知道了" / details in the panel's top alert bar, clears the unread state; otherwise the sliver keeps blinking.
+- **Controls**: right-click the island → "Codex 重置雷达" to disable tracking/notifications, refresh now, or open the original tweet. State lives in `codex_tracker.json`, never in `data.json`.
+
+> Full fields, time semantics, and limitations: [docs/USAGE.en.md](docs/USAGE.en.md#codex-global-reset-radar).
+
+## Data and Privacy
+
+- **Local only**: no account, no telemetry, no uploads; `data.json`, `codex_tracker.json`, `open_sessions.json`, `icons/`, and logs all live in the app directory and are excluded by [`.gitignore`](.gitignore).
+- **The only two kinds of HTTPS requests**:
+  - When "fetch favicons online" is enabled, one `/favicon.ico` request to the egg's domain (HTTPS, 5s timeout, 512KB cap, no downgrade redirects, 24h failure cache);
+  - When Codex Reset Radar is enabled, the public status JSON endpoints of `gpt-resets.com` / `codex-resets.com`.
+- **No sensitive leakage**: URL query strings stay in local `data.json`; logs strip query/fragment when recording URLs; URLs with embedded credentials are rejected.
+- **Crash-safe storage**: writes go through a temp file + `fsync` + atomic replace, keeping `data.json.bak`; corrupt primary files are archived and restored from backup, and double corruption enters overwrite-protection mode.
+
+> Full schema details and recovery rules: [docs/USAGE.en.md](docs/USAGE.en.md#data-and-privacy).
+
+## Tests
+
+All tests run offscreen (`QT_QPA_PLATFORM=offscreen`), writing fixtures and logs to the system temp directory so your local `data.json` is never touched. CI runs the same suite on Windows with Python 3.10 and 3.12.
+
+```powershell
+python tests/run_all.py
+
+# Optional: enable the live Codex API test (skipped by default)
+$env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
+```
+
+| Test file | Coverage | Cases |
+|---|---|---:|
+| [`tests/test_core_ui.py`](tests/test_core_ui.py) | Legacy save migration, claim/undo, right-click states, streaks, reminders, tray & exit, drop/edit | 9 |
+| [`tests/test_smooth.py`](tests/test_smooth.py) | Sliver hover threshold, expand/collapse animation, 10 rapid interrupts, timer reuse | 15 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing, state machine, UI isolation, capsule alert, unread confirmation | 32 |
+| [`tests/test_open_close.py`](tests/test_open_close.py) | Target resolution, process enumeration, Opening/Close/Closing, timeout fallback | 34 |
+| **Total** | | **90** |
+
+## Project Structure
+
+```text
+CyberEgg/
+├── cyber_egg.py          # Main app (single file, runnable directly)
+├── deploy.ps1            # Autostart / restart deployment script (pure ASCII)
+├── set_icon.ps1          # Refresh desktop shortcut icon
+├── requirements.txt      # Python dependencies
+├── cyber-egg.ico         # App / shortcut icon
+├── logo.png              # UI logo
+├── docs/
+│   ├── banner.svg        # Chinese README banner
+│   ├── banner.en.svg     # English README banner
+│   ├── badges/           # Self-hosted README badges (SVG)
+│   ├── screenshots/      # Sample screenshots (synthetic data)
+│   ├── USAGE.md          # Full usage guide (Chinese)
+│   └── USAGE.en.md       # Full usage guide (English)
+├── README.md             # Chinese homepage
+├── README.en.md          # English homepage
+├── tests/                # Offscreen automated tests
+├── .github/workflows/    # GitHub Actions CI
+├── LICENSE               # MIT
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── CHANGELOG.md
+└── (generated at runtime, ignored by .gitignore)
+    data.json / data.json.bak / codex_tracker.json / open_sessions.json / icons/ / *.log
+```
+
+## Contributing
+
+Issues, PRs, and forks are welcome:
+
+- **Bugs / ideas**: open an [Issue](https://github.com/eallon81287/CyberEgg/issues) with your OS version and reproduction steps (redact personal paths in logs);
+- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 90 cases pass;
+- **Security issues**: do not open a public issue — report privately as described in [SECURITY.md](SECURITY.md);
+- **Usage details**: see [docs/USAGE.en.md](docs/USAGE.en.md) for complete interaction rules, deployment notes, and storage schema.
+
+If CyberEgg helps you miss one less daily perk, a **Star** is much appreciated.
+
+## License
+
+Released under the [MIT License](LICENSE), Copyright (c) 2026 Eallon Yang. `logo.png` and `cyber-egg.ico` are provided under the same license.
+
+## Acknowledgements & Data Sources
+
+- **GPT Resets** (<https://gpt-resets.com/>, API `https://gpt-resets.com/api/v1/status`): primary data source for the Codex Reset Radar. Its public data is licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); this app only displays reset events, stats, and forecast fields returned by the API, without altering their meaning, and formats timestamps/labels locally.
+- **Codex Resets** (<https://codex-resets.com/>, API `https://codex-resets.com/api/v1/status`): fallback source when the primary is unreachable.
+- Thanks to everyone who reports issues or suggests improvements via Issues / PRs.
+
+## Disclaimer
+
+- This is a personal open-source tool and **is not an official OpenAI product**; it is not affiliated with, endorsed by, or partnered with OpenAI, GPT Resets, Codex Resets, or any registered platform;
+- `Codex`, `OpenAI`, and other names/trademarks belong to their respective owners;
+- The tool only records and reminds locally; it does not call platform business APIs, auto-claim rewards, or bypass any platform limits;
+- Reset tracking and the "7-day probability" come from third-party public data and are for reference only, with no warranty of any kind.
+
+---
+
+<p align="center"><sub>Made with Python &amp; PyQt6 · Licensed under MIT</sub></p>

@@ -1,6 +1,6 @@
 # CyberEgg 使用手册
 
-> 返回 [README](../README.md) · 项目遵循 [MIT License](../LICENSE)
+> [English](USAGE.en.md) · 返回 [README](../README.md) · 项目遵循 [MIT License](../LICENSE)
 
 ## 开机自启与部署
 

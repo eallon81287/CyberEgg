@@ -1,4 +1,8 @@
 <p align="center">
+  <b>简体中文</b> · <a href="README.en.md">English</a>
+</p>
+
+<p align="center">
   <img src="docs/banner.svg" alt="CyberEgg · 赛博鸡蛋灵动岛" width="100%">
 </p>
 
@@ -149,10 +153,14 @@ CyberEgg/
 ├── cyber-egg.ico         # 程序 / 快捷方式图标
 ├── logo.png              # 界面 Logo
 ├── docs/
-│   ├── banner.svg        # README 横幅
+│   ├── banner.svg        # 中文 README 横幅
+│   ├── banner.en.svg     # 英文 README 横幅
 │   ├── badges/           # README 徽章（自托管 SVG）
 │   ├── screenshots/      # 示例截图（合成数据）
-│   └── USAGE.md          # 完整使用手册
+│   ├── USAGE.md          # 完整使用手册（中文）
+│   └── USAGE.en.md       # 完整使用手册（英文）
+├── README.md             # 中文首页
+├── README.en.md          # English homepage
 ├── tests/                # 离屏自动化测试
 ├── .github/workflows/    # GitHub Actions CI
 ├── LICENSE               # MIT

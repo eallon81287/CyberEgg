@@ -1,192 +1,127 @@
-# 赛博鸡蛋灵动岛 CyberEgg
+<p align="center">
+  <img src="docs/banner.svg" alt="CyberEgg · 赛博鸡蛋灵动岛" width="100%">
+</p>
 
-Windows 顶部灵动岛胶囊，定位为**每日福利 / 免费额度领取提醒与登记工具**（数据模型保留通用目标，不绑定具体平台，未来可拓展）：
-拖快捷方式或网址建蛋、一键领取与撤销、四状态手动修正、每蛋独立重置周期、灵动岛视觉闪烁提醒 + 可控提示音、系统托盘兜底入口。
-不调用任何平台业务接口、不自动领取；只有开启「联网获取网址图标」时，才会向网址所在域名请求一次 HTTPS `/favicon.ico` 用于图标显示（可在右键胶囊菜单关闭）。
+<p align="center">
+  <img alt="license: MIT" src="docs/badges/license.svg">
+  <img alt="python: 3.10+" src="docs/badges/python.svg">
+  <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
+  <img alt="tests: 90 passed" src="docs/badges/tests.svg">
+  <img alt="PRs: welcome" src="docs/badges/prs.svg">
+</p>
 
-项目采用 **MIT** 许可证，欢迎 Issue / PR，也欢迎 Fork 改成你自己的每日打卡提醒器。
+<p align="center">
+  <strong>Windows 顶部贴边灵动岛</strong> · 每日福利 / 免费额度领取提醒与登记工具<br>
+  不调用任何平台业务接口 · 不自动领取 · 无账号 · 无遥测 · 数据全部留在本机
+</p>
 
-## 截图
+<p align="center">
+  <a href="#快速开始"><b>快速开始</b></a> ·
+  <a href="#功能特性"><b>功能特性</b></a> ·
+  <a href="#界面预览"><b>界面预览</b></a> ·
+  <a href="#codex-全员重置雷达"><b>Codex 重置雷达</b></a> ·
+  <a href="#运行测试"><b>运行测试</b></a> ·
+  <a href="#参与贡献"><b>参与贡献</b></a>
+</p>
 
-| 主面板（打开中 / 关闭中 / 打开） | Codex 新重置提醒 |
+---
+
+## 这是什么
+
+**CyberEgg（赛博鸡蛋灵动岛）** 是一个纯本地的 Windows 桌面小工具，把「每天要领的福利 / 免费额度」收进屏幕顶端的一枚灵动岛胶囊里：拖快捷方式或网址建蛋、点一下登记已领、到期用视觉闪烁提醒，还能一键打开 / 关闭对应应用。
+
+它不绑定任何平台，也不替你做任何「自动领取」——所有状态由你手动确认，数据只存在你自己的电脑上。
+
+## 功能特性
+
+| 能力 | 说明 |
 |---|---|
-| ![主面板](docs/screenshots/panel.png) | ![Codex 新重置](docs/screenshots/codex-alert.png) |
+| **拖拽建蛋** | 拖入 `.lnk` 快捷方式、拖入网址或手输网址即可登记；自动取图标与默认名称，支持重命名、账号备注与去重。 |
+| **一键领取 / 撤销** | 待领 / 已领 / 无蛋 / 重试四状态；同一周期防重复计数，撤销精确回退领取次数与时间。 |
+| **每蛋独立周期** | 24 小时滚动（默认）或每日固定 `HH:MM` 统一重置，到期自动回到待领。 |
+| **QQ 式贴边灵动岛** | 闲置只露屏幕顶边 6px 细条；悬停约 110ms 或点击展开，移开约 500ms 自动收回；多显示器自适应。 |
+| **提醒不打扰** | 到期以灵动岛闪烁为主、提示音可三处同步静音；每日定时提醒不强制弹窗；系统托盘兜底入口。 |
+| **打开 / 一键关闭** | 应用行内按钮「打开中 → 关闭 → 关闭中」；先发 `WM_CLOSE` 优雅退出，有可见确认弹窗时绝不强杀。 |
+| **Codex 重置雷达** | 免 Key 公开接口追踪 OpenAI 全员额外重置；新重置以灵动岛金边胶囊提示条 + 细条闪烁 + 托盘气泡 + 提示音提醒，不展开整个面板。 |
+| **本地 & 可恢复** | 数据全部明文存本机；原子写入 + 自动备份 + 损坏防覆盖保护；无账号、无遥测、不调用平台业务接口。 |
 
-| 灵动岛胶囊提示条 | 重置详情弹窗 |
-|---|---|
-| ![胶囊提示条](docs/screenshots/codex-peek-capsule.png) | ![详情弹窗](docs/screenshots/codex-detail.png) |
+## 界面预览
+
+<p align="center">
+  <img src="docs/screenshots/panel.png" width="340" alt="主面板：打开中 / 关闭中 / 打开">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/codex-alert.png" width="340" alt="Codex 新重置提醒面板">
+</p>
+<p align="center"><sub><b>主面板</b>（打开中 / 关闭中 / 打开） &nbsp;·&nbsp; <b>Codex 新重置提醒</b></sub></p>
+
+<p align="center">
+  <img src="docs/screenshots/codex-peek-capsule.png" width="300" alt="灵动岛胶囊提示条">
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/codex-detail.png" width="380" alt="Codex 重置详情弹窗">
+</p>
+<p align="center"><sub><b>灵动岛胶囊提示条</b>（不展开面板） &nbsp;·&nbsp; <b>重置详情弹窗</b></sub></p>
 
 > 以上截图均为合成示例数据，不代表任何真实用户的应用清单。
 
-## 功能亮点
-
-- 🥚 **建蛋简单**：拖入快捷方式、拖入网址或手动输入网址即可登记；每颗蛋独立重置周期。
-- ✅ **一键领取 / 撤销**：四状态手动修正，防重复计数，支持打卡连击与连击回退。
-- 🏝️ **QQ 式贴边灵动岛**：闲置只露屏幕顶端 6px 细条，不遮挡下方窗口；悬停/点击展开，移开自动收回。
-- 🔔 **提醒不打扰**：到期视觉闪烁为主，提示音可静音；提醒不会整块弹窗打断你。
-- 🚀 **打开 / 一键关闭**：行内按钮「打开中 → 关闭 → 关闭中」，先优雅退出，有确认弹窗不强杀。
-- 📡 **Codex 全员重置雷达**：追踪 OpenAI 额外全员重置，新重置以灵动岛胶囊提示条提醒（免 Key 公开接口）。
-
-## 环境要求
-
-- Windows 10 / 11（依赖 Windows 原生 API 与系统托盘，不支持 macOS / Linux）
-- Python 3.10 及以上
-- 依赖：`PyQt6>=6.6`、`pywin32>=306`（见 `requirements.txt`）
-
 ## 快速开始
+
+### 环境要求
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | Windows 10 / 11（依赖 Win32 API 与系统托盘，不支持 macOS / Linux） |
+| Python | 3.10 及以上 |
+| 依赖 | `PyQt6>=6.6`、`pywin32>=306`（见 [`requirements.txt`](requirements.txt)） |
+
+### 三步启动
 
 ```powershell
 git clone https://github.com/eallon81287/CyberEgg.git CyberEgg
 cd CyberEgg
 python -m pip install -r requirements.txt
-
-# 前台运行（有日志输出，首次体验推荐）
 python cyber_egg.py
-
-# 或后台无控制台窗口运行
-pythonw cyber_egg.py
 ```
 
-首次启动会在本目录自动创建 `data.json`；程序默认收起为屏幕顶端 6px 细条，鼠标悬停或点击细条即可展开。
+首次启动会在本目录自动创建 `data.json`；程序默认收起为屏幕顶端 6px 细条，鼠标悬停或点击细条即可展开。想无控制台运行可改用 `pythonw cyber_egg.py`。
 
-## 开机自启 / 正式部署
+### 开机自启（可选）
 
-推荐直接运行仓库自带脚本，不要随手手工复制：
+推荐用自带脚本注册登录计划任务并创建桌面快捷方式（脚本自定位目录，移动到任意路径都可用）：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
-`deploy.ps1` 行为：
-- 若本机已有计划任务指向同一脚本和解释器，会直接复用并启动，不重复覆盖注册（避免普通非管理员终端覆盖注册时报 Access Denied）；
-- 首次在新机器创建计划任务若遇权限不足，请用管理员身份运行 PowerShell 再执行一次脚本；
-- 自动挑选**确实安装了 PyQt6 与 pywin32** 的 `pythonw.exe`（忽略 PATH 里其它没装依赖的解释器）；
-- 自启只保留计划任务 `CyberEggIsland`（登录触发、防任务内重入），桌面保留一枚 `CyberEgg.lnk` 手动启动入口；
-- 自动清理旧版误写入「启动」文件夹、指向 `cyber_egg.py` 的重复自启快捷方式；
-- **停旧实例先优雅后兜底**：先 `taskkill /PID`（不带 `/F`，发送 WM_CLOSE 关闭消息），程序捕获 `WM_CLOSE` 走 `QApplication.quit()` 优雅退出（停定时器/动画并隐藏托盘）；等待 3 秒仍未退出才用 `/F` 兜底，避免强杀产生 COM/RPC `0x8001010d` 致命异常记录。脚本保持纯 ASCII，兼容 Windows PowerShell 5.1。
 
-程序内还有 Windows 命名互斥体单实例保护：无论通过计划任务、桌面快捷方式还是命令行启动，重复实例都会自动退出，避免双开叠在一起或互相覆盖 `data.json`。
-
-## 用法与交互
-
-### 胶囊与展开
-- **QQ 式贴边细条**：启动后默认滑出屏幕顶端，只在屏幕顶边居中露出 6px 细条（带青色底亮线），不遮挡下方任意窗口。
-- **展开**：鼠标在细条上停留约 110ms 或左键点击细条立即展开完整面板（宽 380px）；鼠标停留在面板内不会误收起，移开约 500ms 自动收起回细条（菜单/输入弹窗打开期间不自动收起）。
-- **提醒态**：有待领/重试时，细条底边与收起态胶囊呼吸青光；展开后待领/重试行背景高亮闪烁。
-- **Codex 新重置**：检测到新重置时不展开面板，而是从细条向下滑出一枚金边胶囊提示条「⚡ Codex 全员重置 · 点我查看」，约 9 秒后自动收回细条（鼠标停上面会续时），点它才展开面板。
-- **右键菜单**：展开、设置提醒时间、提示音开关、到期视觉闪烁开关、联网 favicon 开关、Codex 重置雷达子菜单、多显示器屏幕选择（仅多屏时）、退出。
-- **多显示器**：默认显示在主屏顶部；外接屏插拔、主屏切换、分辨率/缩放或远控显示拓扑变化时会自动重新定位，屏幕选择保存在 `screen_name`。
-
-### 建蛋与编辑
-- **拖 `.lnk` 快捷方式到胶囊**：保留原始 `.lnk` 路径启动（参数、工作目录、UWP 属性由系统原生处理），解析出的 exe 存在 `icon_source` 仅用于取图标。
-- **拖浏览器地址栏网址到胶囊**：支持非本地 http/https URL 拖入（`url.toString()` 规范化校验），也兼容纯文本 URL 拖拽；名称自动取域名。
-- **手输网址蛋**：点「＋ 网址蛋」**先输网址**（自动补 `https://`、去空格、拒绝空域名/坏端口/URL 内嵌账号密码），再按域名**自动推导默认名称**供确认或修改（直接回车即用默认名）。
-- **重命名 / 编辑**：右键任意蛋（含右键「领取/已领」按钮）→「重命名 / 编辑…」，可在单个表单里修改名称、目标网址/路径、可选账号备注（`account`）。改后不可与其它蛋的「目标 + 账号」重复；支持省略协议头的裸域名自动补 `https://`。
-
-### 主按钮与四状态
-- **行内主按钮是动作语义，不再是四态转盘**：
-  - 待领 `pending` / 重试 `failed` / 无蛋 `none` 时，按钮显示「**领取**」，点击 → `claimed`；
-  - 已领 `claimed` 时，按钮显示「**已领**」（金色），点击可**撤销本次领取**回到 `pending`，并精确回退本次刚加的 `claim_count` 与领取时间；
-  - **防重复计数**：同一领取周期内只计 1 次 `claim_count`；同一周期内反复撤销再领、或右键改来改去，都不会刷高计数。只有到期进入下一周期后才重新计数（历史旧版本遗留的已领计数不会被追溯扣减）。
-- **右键四状态直选**保留：可直选「待领 / 已领 / 无蛋 / 重试」作为手动修正；「无蛋」「重试」不在主按钮上循环出现。
-- **状态口径（界面内图例常驻说明）**：
-  - 待领 `pending`：待领取，计入待领数；
-  - 已领 `claimed`：今日已领，不计待领数；
-  - 无蛋 `none`：**今日平台无奖励 / 无需领**，不计入待领数、不触发提醒；主按钮上再点「领取」也可补领登记；
-  - 重试 `failed`：**没领到、需要稍后跟进**，**继续计入待领数**和提醒。
-- **折叠胶囊文案**：
-  - 有 `pending`/`failed`：显示 `🥚 待领 n/总数`；
-  - 没有待领且全部蛋都是 `claimed`：才显示 `🐣 已领完 · 连X天`；
-  - 没有待领但含有「无蛋」：诚实显示 `今日无待领 · 连X天`，不再把无蛋说成已领完。
-- **副行减负**：副行只显示当前状态含义或「已领 + 剩余可领倒计时」；上次领取时间、完整重置规则说明、累计次数放在鼠标悬停 tooltip 里，减少省略号截断关键信息。
-
-### 重置周期
-- `24小时滚动`（默认）：`claimed` 距 `last_claimed_at` 满 24 小时重置为 `pending`；`none`/`failed` 在次日 00:00 重置为 `pending`。
-- `每日 HH:MM 固定周期`：所有状态统一以每天 `HH:MM` 为周期边界，按状态变更时间所属周期到下一个 `HH:MM` 边界重置。例如在 `08:00` 周期下 07:59 领取，会在 08:00 随该周期结束而重置；09:00 领取则在次日 08:00 重置。自定义时间严格校验 `00:00~23:59`。
-- 到期进入 `pending` 时同步清除上一周期的防重复计数标记。改重置模式后若立即到期，也会立即重置并落盘。
-
-### 视觉闪烁提醒与提示音
-- **视觉提醒形式**：灵动岛青/金粗边框交替闪烁、收起态文案在「✨ 可领 n/m · 点我」与常规文案间交替、展开时待领/重试行背景高亮闪烁；若系统托盘可用，托盘图标同步交替闪烁红点角标。
-- **停止闪烁**：点击灵动岛本体、从托盘展开灵动岛，或在行内修改/处理状态后，立即停止闪烁（所有待领处理完也会自动停止）。
-- **非设定时间的「到期自动响铃」默认彻底关闭**：到期自动变回待领时不再擅自 `play_beep` 吓人，只触发上述视觉闪烁。右键胶囊勾选「到期视觉闪烁提醒」（默认开）可开关此行为。
-- **每日 `remind_time` 定时提醒**：以灵动岛视觉闪烁/高亮为主提醒方式（不再强制弹窗展开遮挡屏幕），到点后 30 分钟内醒来或重启可补提醒一次，超过 30 分钟不补发；`last_reminded_date` 落盘持久化，同一天不重复提醒；有弹窗/菜单打开时顺延到关闭后。
-- **提示音（静音）开关**：声音统一由可见开关控制——面板「🔊 声音 / 🔇 静音」按钮、右键胶囊菜单「提示音」勾选项、托盘菜单「提示音」勾选项三处同步。勾选开启时每日定时提醒会播放系统提示音；取消勾选即完全静音，但**视觉闪烁仍然照常提醒**。
-
-### 系统托盘与优雅退出
-- 若系统支持托盘（`QSystemTrayIcon.isSystemTrayAvailable()` 为 True），自动在托盘创建图标（使用 `cyber-egg.ico`），托盘菜单含：**展开灵动岛、提示音（取消勾选即静音）、设置提醒时间、退出**；单击/双击托盘图标也可展开灵动岛。
-- 离屏环境或不支持托盘的系统会自动优雅降级：记录一条 WARNING 日志，不写错误栈、不影响灵动岛正常运行。
-- 胶囊菜单「退出」、托盘「退出」、外部 `WM_CLOSE`（如 `taskkill` 不带 `/F`）统一走 `QApplication.quit()` 优雅退出，退出前停止动画与所有闪烁/时钟/呼吸定时器并隐藏托盘图标。
-
-### 打卡连击规则（防「全标无蛋白赚连击」）
-- 当日计入连击必须**同时满足**：① 当前没有待领/重试（`pending_count == 0`）；② 当天发生过至少一次真实领取（有未撤销的 `last_claimed_at` 落在今天）。
-- **全标「无蛋」只算「今日无待领」，不会增加连击**。
-- 撤销导致当天不再有真实领取、或新增待领导致当天不再满足完成条件时，会回退今天刚加的连击与 `last_all_done`（通过 `streak_prev_value` / `streak_prev_done` 精确还原）。
-- 断签后界面立即显示连续 0 天，下次符合条件重新从 1 计。
-
-### 打开 / 一键关闭
-- 「打开」只对可管理的本地应用生效（`.exe` 或指向 `.exe` 的 `.lnk`）；网址蛋、脚本、python/cmd 等宿主程序始终显示「打开」，不会被误关。
-- 点「打开」后该行按钮先显示青色「打开中」（期间不重复触发）；检测到应用进程起来后变为红色描边的「关闭」；4 秒内没等到进程则自动退回「打开」。网址蛋也会短暂显示约 1 秒「打开中」再恢复。点「关闭」先发 `WM_CLOSE` 优雅退出（按钮显示「关闭中」，防重复点击）——若 3 秒后仍有可见窗口（多为保存确认弹窗）则不强杀、退回「关闭」交由你处理；无可见窗口的残留进程才强制结束。
-- 应用自己退出后按钮自动恢复「打开」；仅记录经本按钮打开的应用，记录存独立的 `open_sessions.json`（重启灵动岛后仍能识别），不写 `data.json`。
-
-### 图标与目标失效
-- 本地图标走系统 Shell 图标 + 内存/磁盘缓存；网址图标异步拉取（仅 HTTPS、5 秒超时、512KB 上限、不跟随降级重定向，失败 24 小时内不重试），全程不阻塞界面。
-- 软件卸载或路径失效时点「打开」会弹底部提示条并在副行标记「目标缺失」。删蛋或移除引用时会自动清理孤儿图标缓存。
+> 脚本会自动挑选装了依赖的 `pythonw.exe`、优雅停止旧实例、保留唯一计划任务 `CyberEggIsland`；首次注册若权限不足，请用管理员身份运行 PowerShell。详见 [部署说明](docs/USAGE.md#开机自启与部署)。
 
 ## Codex 全员重置雷达
 
-- 追踪 **OpenAI 给全体用户额外重置 Codex 额度的活动**（普通满血重置、储存重置 banked、部分重置），以及追踪站给出的定时预告、官方动态风声、历史平均间隔和 7 天参考概率。
-- 数据直接来自免 Key 的公开 JSON 接口：主源 [GPT Resets](https://gpt-resets.com/)（CC BY 4.0），主源不可达时自动切备用源 [Codex Resets](https://codex-resets.com/zh-CN)（同一推文 ID 去重，切源不会重复报警）。
-- 默认每 5 分钟后台异步轮询一次（不卡灵动岛动画）；面板右上角「刷新」可手动同步（20 秒防连点冷却）。
-- **首次启动只记录当前最新重置为基线**，不会拿几天前的旧重置发提醒；之后发现新重置时：
-  - 灵动岛从 6px 细条向下滑出一枚顶部胶囊提示条（约 9 秒后自动收回细条，不展开整块面板、不遮挡下方窗口）：金色描边 +「⚡ Codex 全员重置 · 点我查看」，鼠标停在胶囊上会续时，点它才展开面板；
-  - 同时 6px 细条底边亮线在青色/金色间呼吸交替，并弹一次系统托盘气泡、响一声提示音（受「提示音/静音」开关约束）；
-  - 点胶囊或在面板里点顶部金色提醒条的「知道了」（或点卡片/详情）即消除新重置标记；未确认前细条会一直青金闪烁提醒。
-- 右键灵动岛 →「Codex 重置雷达」可关闭追踪、关闭新重置提醒、立即刷新或查看详情与原推链接。卡片也可直接右键打开菜单。
-- 说明：卡片显示的时间为本机系统本地时间；「7 天概率」是追踪站按历史频率算的参考值，非官方承诺。个人账号的 5 小时/每周额度窗口重置时间因人而异（请在 Codex 内 `/status` 或用量页查看），本功能追踪的是官方额外全员重置。
-- 独立状态保存在 `codex_tracker.json`（开关、已见事件标识、未读标记、最近状态缓存），完全不写入 `data.json`。
+追踪 **OpenAI 面向全体用户额外重置 Codex 额度** 的活动（满血重置 / 储存重置 / 部分重置），并展示追踪站统计的历史平均间隔与 7 天参考概率。
+
+- **数据源**：主源 [GPT Resets](https://gpt-resets.com/)（CC BY 4.0），不可达时自动切换备用源 [Codex Resets](https://codex-resets.com/)；均免 Key、按推文 ID 去重防误报。
+- **轮询**：默认每 5 分钟后台异步拉取，不阻塞界面动画；面板「刷新」可手动同步（20 秒防连点冷却）。
+- **首次启动只建基线**，不拿旧重置发提醒；检测到新重置时：
+  - 灵动岛从 6px 细条滑出金边胶囊提示条「⚡ Codex 全员重置 · 点我查看」，约 9 秒自动收回（鼠标悬停会续时），点它才展开面板；
+  - 细条底边青金呼吸闪烁 + 托盘气泡 + 提示音（受静音开关约束）；
+  - 面板顶部提醒条点「知道了」或查看详情后消除未读，未确认前细条持续闪烁。
+- **开关**：右键灵动岛 →「Codex 重置雷达」可关闭追踪 / 提醒、立即刷新或查看原推链接。状态独立存于 `codex_tracker.json`，不写入 `data.json`。
+
+> 详细字段、时间口径与限制见 [docs/USAGE.md](docs/USAGE.md#codex-全员重置雷达)。
 
 ## 数据与隐私
 
-数据全部明文保存在本目录：
-> 开源仓库已通过 `.gitignore` 排除以下全部运行数据，克隆仓库不会带上任何人的领取记录、本机路径或日志。
+- **纯本地**：无账号、无遥测、不上传任何数据；`data.json`、`codex_tracker.json`、`open_sessions.json`、`icons/` 与日志全部保存在程序目录，并已被 [`.gitignore`](.gitignore) 排除。
+- **仅有的两类 HTTPS 请求**：
+  - 开启「联网获取网址图标」时，向蛋对应的域名请求一次 `/favicon.ico`（HTTPS、5 秒超时、512KB 上限、不跟随降级重定向、失败 24 小时内不重试）；
+  - 开启「Codex 重置雷达」时，拉取 `gpt-resets.com` / `codex-resets.com` 的公开状态 JSON 接口。
+- **不外发敏感参数**：URL 的 query 只存在本地 `data.json`，日志记录 URL 时自动去掉 query/fragment；拒绝内嵌账号密码的 URL。
+- **防丢档**：写入走临时文件 + `fsync` 原子替换并维护 `data.json.bak`；主档损坏自动留档并从备份恢复，双损坏时进入防覆盖保护。
 
-- `data.json`：蛋的名称、启动目标（`.lnk` 或网址）、图标来源、账号备注 `account`、状态与领取时间、`claim_count`、防重复计数字段（`claim_counted_cycle`/`pre_claim_count`/`pre_claim_last_at`）、重置模式、提醒与连击、到期视觉开关 `expiry_visual_alert`、屏幕选择，以及最近 2000 条状态变更 `history`。
-  - 旧版 `data.json` 自动迁移补齐新字段，**完整保留原有蛋、状态、`claim_count` 和领取时间**，不会删蛋或清零计数。
-  - URL 中的 query 参数只存在本地 `data.json`，不会随 favicon 请求外发；程序日志里记录 URL 时会去掉 query/fragment。
-- `codex_tracker.json`：Codex 重置雷达的独立开关、已见事件基线、未读提醒标记与最近状态缓存（删除该文件只会重置追踪基线，不影响蛋数据）。
-- `open_sessions.json`：经「打开」按钮启动且仍在运行的应用记录（蛋 id、exe 路径，用于显示「关闭」按钮）；应用退出即自动移除，删除该文件只是让按钮回到「打开」，不影响蛋数据。
-- `data.json.bak`：上一份已确认可正常读取的自动备份。每次写入先写临时文件并 `fsync` 后原子替换，写前更新 `.bak`。
-  - 若主文件损坏且 `.bak` 可用：自动留档损坏文件为 `data.json.corrupt-时间戳` 并从备份恢复。
-  - 若主文件和备份都不可用：进入**防覆盖保护**，界面仍可打开但拒绝覆盖原损坏文件；右键胶囊可选择「备份损坏文件并重新初始化存档」（需输入 `YES` 显式确认）。
-- `icons/`：图标 PNG 缓存与 24 小时 favicon 失败负缓存清单。
-- `cyber_egg.log`（及 `.1`~`.3` 轮转文件，单文件 1MB × 3）、`cyber_egg_fault.log`（原生崩溃栈）。
-- 稳定性：所有 Qt 槽函数有 `safe_slot` 异常兜底并**按函数签名裁剪多余信号参数**（避免 `clicked(checked=False)` 导致无参方法 `TypeError`）；倒计时只原地刷新文字不销毁行控件；托盘不可用等降级路径不会抛未捕获异常。
-
-若未来把本目录放进网盘/同步盘，上述本地路径与领取作息也会随目录同步，介意的话请勿同步本目录。
-
-## 目录结构
-
-```
-CyberEgg/
-├── cyber_egg.py          # 主程序（单文件，可直接运行）
-├── deploy.ps1            # 开机自启 / 重启部署脚本（纯 ASCII）
-├── set_icon.ps1          # 刷新桌面快捷方式图标
-├── requirements.txt      # Python 依赖
-├── cyber-egg.ico         # 程序 / 快捷方式图标
-├── logo.png              # 界面 Logo
-├── docs/screenshots/     # README 示例截图
-├── tests/                # 离屏自动化测试（见下）
-├── .github/workflows/    # GitHub Actions CI
-├── LICENSE               # MIT
-├── CONTRIBUTING.md
-├── SECURITY.md
-├── CHANGELOG.md
-└──（运行时生成，已被 .gitignore 忽略）
-    data.json / data.json.bak / codex_tracker.json / open_sessions.json / icons/ / *.log
-```
+> 完整存档字段说明与恢复策略见 [docs/USAGE.md](docs/USAGE.md#数据与隐私)。
 
 ## 运行测试
 
-测试全部在离屏模式（`QT_QPA_PLATFORM=offscreen`）运行，数据、日志写在系统临时目录，不会动本机 `data.json`：
+测试全部在离屏模式（`QT_QPA_PLATFORM=offscreen`）运行，存档、日志写在系统临时目录，不会动本机 `data.json`；CI 在 Windows + Python 3.10 / 3.12 上执行同一套用例。
 
 ```powershell
 python tests/run_all.py
@@ -196,23 +131,56 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 ```
 
 | 测试文件 | 覆盖范围 | 用例数 |
-|---|---|---|
-| `tests/test_core_ui.py` | 存档旧版迁移、一键领取/撤销、右键四态、连击、提醒、托盘与退出、拖入/编辑 | 9 |
-| `tests/test_smooth.py` | 细条悬停阈值、展开/收起动画、10 次快速打断、防连弹定时器 | 15 |
-| `tests/test_codex_feature.py` | 主备源解析、状态机、UI 隔离、胶囊提醒、未读确认 | 32 |
-| `tests/test_open_close.py` | 目标解析、进程枚举、打开中/关闭/关闭中、超时兜底 | 34 |
+|---|---|---:|
+| [`tests/test_core_ui.py`](tests/test_core_ui.py) | 存档旧版迁移、一键领取/撤销、右键四态、连击、提醒、托盘与退出、拖入/编辑 | 9 |
+| [`tests/test_smooth.py`](tests/test_smooth.py) | 细条悬停阈值、展开/收起动画、10 次快速打断、防连弹定时器 | 15 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析、状态机、UI 隔离、胶囊提醒、未读确认 | 32 |
+| [`tests/test_open_close.py`](tests/test_open_close.py) | 目标解析、进程枚举、打开中/关闭/关闭中、超时兜底 | 34 |
+| **合计** | | **90** |
+
+## 目录结构
+
+```text
+CyberEgg/
+├── cyber_egg.py          # 主程序（单文件，可直接运行）
+├── deploy.ps1            # 开机自启 / 重启部署脚本（纯 ASCII）
+├── set_icon.ps1          # 刷新桌面快捷方式图标
+├── requirements.txt      # Python 依赖
+├── cyber-egg.ico         # 程序 / 快捷方式图标
+├── logo.png              # 界面 Logo
+├── docs/
+│   ├── banner.svg        # README 横幅
+│   ├── badges/           # README 徽章（自托管 SVG）
+│   ├── screenshots/      # 示例截图（合成数据）
+│   └── USAGE.md          # 完整使用手册
+├── tests/                # 离屏自动化测试
+├── .github/workflows/    # GitHub Actions CI
+├── LICENSE               # MIT
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── CHANGELOG.md
+└──（运行时生成，已被 .gitignore 忽略）
+    data.json / data.json.bak / codex_tracker.json / open_sessions.json / icons/ / *.log
+```
+
+## 参与贡献
+
+欢迎 Issue、PR 与 Fork 改造：
+
+- **发现问题 / 有新点子**：直接开 [Issue](https://github.com/eallon81287/CyberEgg/issues)，附系统版本与复现步骤（日志请打码个人路径）；
+- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 90 项全部通过；
+- **安全问题**：请勿公开开 Issue，按 [SECURITY.md](SECURITY.md) 私密报告；
+- **使用细节**：完整交互规则、部署说明与存档字段都在 [docs/USAGE.md](docs/USAGE.md)。
+
+如果这个项目帮你少漏领一次福利，欢迎点个 **Star** 支持一下。
 
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2026 Eallon Yang。
-
-`logo.png` 与 `cyber-egg.ico` 随项目以同一许可证提供。
+本项目基于 [MIT License](LICENSE) 开源，Copyright (c) 2026 Eallon Yang。`logo.png` 与 `cyber-egg.ico` 随项目以同一许可证提供。
 
 ## 致谢与数据来源
 
-- **GPT Resets**（<https://gpt-resets.com/>，接口 `https://gpt-resets.com/api/v1/status`）：Codex 全员重置雷达的主数据源。
-  其公开数据采用 [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) 许可；
-  本程序仅展示其接口返回的重置事件、统计与预测字段，未修改原始数据含义，界面显示时做了本地时间与中文字段格式化。
+- **GPT Resets**（<https://gpt-resets.com/>，接口 `https://gpt-resets.com/api/v1/status`）：Codex 全员重置雷达的主数据源。其公开数据采用 [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) 许可；本程序仅展示其接口返回的重置事件、统计与预测字段，未修改原始数据含义，界面显示时做了本地时间与中文字段格式化。
 - **Codex Resets**（<https://codex-resets.com/>，接口 `https://codex-resets.com/api/v1/status`）：主源不可达时的备用数据源。
 - 感谢所有在 Issue / PR 中反馈问题与改进建议的贡献者。
 
@@ -222,3 +190,7 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 - `Codex`、`OpenAI` 等名称与商标归其各自权利人所有；
 - 本工具只做本地登记与提醒，不调用任何平台业务接口、不自动领取、不绕过任何平台限制；
 - 重置追踪与「7 天参考概率」来自第三方公开数据，仅作参考，不构成任何承诺或保证。
+
+---
+
+<p align="center"><sub>Made with Python &amp; PyQt6 · Licensed under MIT</sub></p>

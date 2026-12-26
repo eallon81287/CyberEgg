@@ -110,6 +110,7 @@ def t0():
              "state": "none", "claim_count": 1, "last_claimed_at": "2026-01-01T09:10:00"},
         ],
         "remind_time": "09:00",
+        "fetch_favicon": False,  # 离线用例：旧存档迁移不触发 favicon 联网
     }
     store = make_store()
     with open(store.data_file, "w", encoding="utf-8") as f:

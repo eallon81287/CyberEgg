@@ -36,6 +36,8 @@ try:
     sc.Save()
 except Exception:
     lnk_path = ""
+# 某些 CI/受限环境无法通过 WScript.Shell 创建 .lnk：退回普通 exe，保证流程用例照跑
+egg_b_target = lnk_path if lnk_path and os.path.exists(lnk_path) else r"C:\Windows\System32\mspaint.exe"
 
 chk("exe 目标解析为规范路径", m.resolve_app_exe(app_exe) == app_norm)
 chk("网址目标不提供关闭", m.resolve_app_exe("https://u.example.com") is None)
@@ -108,7 +110,7 @@ seed = m.default_data()
 seed["fetch_favicon"] = False
 seed["eggs"] = [
     m.make_egg("示例应用A", app_exe),
-    m.make_egg("示例应用B", lnk_path),
+    m.make_egg("示例应用B", egg_b_target),
 ]
 with open(data_file, "w", encoding="utf-8") as f:
     json.dump(seed, f, ensure_ascii=False, indent=2)

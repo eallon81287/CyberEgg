@@ -27,7 +27,7 @@ The app also uses a Windows named mutex for single-instance protection: launchin
 
 - **QQ-style edge sliver**: after startup the capsule slides above the screen top edge, leaving only a 6px sliver centered at the top (with a cyan bottom line) that never covers windows below.
 - **Expand**: hover the sliver for about 110ms or left-click it to expand the full panel (380px wide); while the cursor stays inside the panel it never collapses; moving away for about 500ms collapses back to the sliver (paused while menus/input dialogs are open).
-- **Alert state**: with pending/retry eggs, the sliver's bottom edge and collapsed capsule breathe cyan; when expanded, pending/retry rows flash their background.
+- **Alert state**: with pending/retry eggs, the sliver's bottom edge and collapsed capsule breathe cyan. On expiry or the daily reminder time, a taller Dynamic Island LED-style capsule slides out from the top edge showing "提醒原因 · 还有 N 项待领取 · 点我展开" for about 15 seconds (hover extends it), then retracts to the 6px sliver while the flash continues; clicking it expands the panel and stops the alert. When already expanded, pending/retry rows highlight instead of stacking a top capsule.
 - **Codex new reset**: when detected, the panel is not expanded; instead a gold-bordered capsule slides down from the sliver — "⚡ Codex 全员重置 · 点我查看" — for about 9 seconds (hover extends it); clicking it expands the panel.
 - **Right-click menu**: expand, set reminder time, sound toggle, expiry visual flash toggle, online favicon toggle, Codex Reset Radar submenu, monitor selection (multi-monitor only), quit.
 - **Multi-monitor**: defaults to the primary display's top edge; automatically repositions when monitors are plugged/unplugged, the primary display changes, resolution/DPI changes, or remote desktop topology changes; the chosen screen is saved in `screen_name`.
@@ -66,10 +66,10 @@ The app also uses a Windows named mutex for single-instance protection: launchin
 
 ## Visual Flash Reminders and Sound
 
-- **Visual alert styles**: the island's cyan/gold thick border flashes alternately, collapsed copy alternates between "✨ 可领 n/m · 点我" and the normal text, pending/retry rows flash their background when expanded, and the tray icon flashes a red dot badge if available.
+- **Visual alert styles**: on expiry or the daily reminder time, a taller Dynamic Island capsule first slides out from the top edge with gold/white/cyan text ("reason · N items to claim · click to expand"), a breathing cyan/gold border and a scan highlight; after about 15 seconds it retracts to the 6px sliver (hover extends by 3s; clicking expands and stops the alert). The sliver bottom line and collapsed copy keep breathing cyan/gold, pending/retry rows flash their background when expanded, and the tray icon flashes a red dot badge if available.
 - **Stopping the flash**: click the island itself, expand from the tray, or change/handle a state inline to stop it immediately (it also stops once all pending items are handled).
 - **Expiry auto-beep is off by default**: returning to pending at an unscheduled expiry no longer calls `play_beep` unexpectedly; only the visual flash runs. Toggle "到期视觉闪烁提醒" (expiry visual flash) in the capsule right-click menu (on by default).
-- **Daily `remind_time` reminder**: the island flash/highlight is the primary reminder (never forces a popup over your screen); if the machine wakes or restarts within 30 minutes after the time, the reminder catches up once, otherwise skipped; `last_reminded_date` is persisted so it fires only once per day; if a dialog/menu is open, it is deferred until closed.
+- **Daily `remind_time` reminder**: when due, the Dynamic Island LED-style capsule pops out with "每日领取提醒 · 还有 N 项待领取 · 点我展开", then retracts to the sliver and keeps flashing visually (still never forces the full panel open); if the machine wakes or restarts within 30 minutes after the time, the reminder catches up once, otherwise skipped; `last_reminded_date` is persisted so it fires only once per day; if a dialog/menu is open, it is deferred until closed.
 - **Sound (mute) switch**: three synced controls — panel "🔊 声音 / 🔇 静音" button, capsule right-click menu, tray menu. When enabled, the daily reminder plays a system sound; when disabled everything is silent while **visual flashing still works**.
 
 ## System Tray and Graceful Exit

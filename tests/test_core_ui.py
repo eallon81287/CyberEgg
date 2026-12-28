@@ -9,6 +9,7 @@ import importlib.util
 import traceback
 import shutil
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 os.environ["QT_QPA_PLATFORM"] = "offscreen"
@@ -229,6 +230,17 @@ def t4():
     assert beeps == [], f"expiry should not beep, got {beeps}"
     assert isl.visual_alert is True and isl.alert_timer.isActive() is True
     assert "可领" in isl.collapsed_label.text()
+    # 收起态不再只闪 6px 细条：弹出「灵动岛」电子屏胶囊并显示具体文字
+    assert isl._alert_peek_active is True and isl._alert_peek_timer.isActive() is True
+    assert not isl.collapsed_label.isHidden()
+    assert "到期" in isl.collapsed_label.text() and "待领取" in isl.collapsed_label.text()
+    assert "点我展开" in isl.collapsed_label.text()
+    peek_target = isl._window_rect(mod.ALERT_PEEK_W, mod.ALERT_PEEK_H)
+    for _ in range(35):
+        app.processEvents()
+        time.sleep(0.01)
+    assert isl.geometry() == peek_target, f"alert capsule not docked: {isl.geometry()} vs {peek_target}"
+    assert isl._sliver_docked is False and isl._alert_peek_active is True
     ph = isl._alert_phase
     isl.tick_alert()
     assert isl._alert_phase == (not ph) and isl.visual_alert is True
@@ -268,6 +280,20 @@ def t5():
         assert isl.visual_alert is True and isl.alert_timer.isActive() is True
         assert len(beep_calls) == 1, beep_calls
         assert isl.store.data["last_reminded_date"] == mod.today_str()
+        # 每日定时提醒同样弹出灵动岛电子屏文字胶囊，到点收回到 6px 细条但保持视觉提醒
+        assert isl._alert_peek_active is True
+        assert "每日领取提醒" in isl.collapsed_label.text()
+        assert "待领取" in isl.collapsed_label.text() and "点我展开" in isl.collapsed_label.text()
+        for _ in range(35):
+            app.processEvents()
+            time.sleep(0.01)
+        assert isl.geometry() == isl._window_rect(mod.ALERT_PEEK_W, mod.ALERT_PEEK_H)
+        isl._end_alert_peek()
+        for _ in range(35):
+            app.processEvents()
+            time.sleep(0.01)
+        assert isl._alert_peek_active is False and isl.visual_alert is True
+        assert isl.geometry() == isl._retracted_rect()
         isl.tick_clock()  # same day must not repeat
         assert len(beep_calls) == 1
         isl.stop_visual_alert()

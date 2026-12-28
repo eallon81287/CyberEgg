@@ -32,7 +32,7 @@
 
 ## What is CyberEgg?
 
-**CyberEgg** is a local-only Windows desktop widget that tucks your "daily perks / free quotas" into a Dynamic Island at the top edge of your screen: drag an app `.exe`, shortcut, or URL straight in and it is recognized automatically — click once to mark it claimed, get a visual flash when a cycle resets, and open or close the corresponding app with one click.
+**CyberEgg** is a local-only Windows desktop widget that tucks your "daily perks / free quotas" into a Dynamic Island at the top edge of your screen: drag an app `.exe`, shortcut, or URL straight in and it is recognized automatically — click once to mark it claimed, get a Dynamic Island pop-up reminder when a cycle resets, and open or close the corresponding app with one click.
 
 It is not tied to any platform and never claims anything on your behalf — every state is confirmed by you, and all data stays on your own computer.
 
@@ -46,7 +46,7 @@ It is not tied to any platform and never claims anything on your behalf — ever
 | **One-click claim / undo** | Four states: pending / claimed / no-egg / retry; one count per reset cycle, and undo precisely rolls back count and timestamps. |
 | **Per-egg reset cycles** | Rolling 24 hours (default) or a daily fixed `HH:MM` boundary; each egg returns to pending when its cycle ends. |
 | **QQ-style edge sliver island** | Idle state shows only a 6px sliver at the top edge; hover ~110ms or click to expand, move away ~500ms to collapse; multi-monitor aware. |
-| **Non-intrusive reminders** | Visual flashing first, optional sound muted globally from three sync points; daily reminder never forces a popup; system tray fallback. |
+| **Non-intrusive reminders** | On expiry or the daily reminder time, a Dynamic Island LED-style capsule pops out with "每日领取提醒 · 还有 N 项待领取 · 点我展开", then retracts to the sliver after ~15s (hover extends); sound can be muted from three synced points; the full panel is never forced open. |
 | **Open / one-click close** | Inline button cycles "Opening → Close → Closing"; sends `WM_CLOSE` first and never force-kills when a visible confirmation dialog exists. |
 | **Codex Reset Radar** | Keyless public APIs track OpenAI's global Codex quota resets; new resets slide out a gold-bordered island capsule + sliver flash + tray balloon + sound without expanding the full panel. |
 | **Local & recoverable** | Plain-text local storage with atomic writes, automatic backup, and corruption protection; no account, no telemetry, no platform APIs. |

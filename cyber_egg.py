@@ -35,7 +35,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import (
     QPainter, QColor, QBrush, QPen, QCursor, QAction, QPixmap, QIcon,
-    QImageReader, QGuiApplication, QFont, QPainterPath, QRegion,
+    QImageReader, QGuiApplication, QFont, QPainterPath, QRegion, QLinearGradient,
 )
 from PyQt6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
 from PyQt6.QtWidgets import (
@@ -139,6 +139,11 @@ COLLAPSE_SLIDE_MS = 220           # 收起纯位移上滑时长（更快离开�
 CODEX_PEEK_W = 224               # 新重置提醒胶囊宽度
 CODEX_PEEK_DURATION_MS = 9000    # 提醒胶囊停留时长
 CODEX_PEEK_EXTEND_MS = 3000      # 光标停在胶囊上时的续时
+# 到期 / 每日定时提醒「灵动岛」电子屏胶囊：收起态弹出显示具体文字，不再只靠 6px 细条变色闪烁
+ALERT_PEEK_W = 500               # 提醒胶囊宽度（可随屏幕宽度自动收敛）
+ALERT_PEEK_H = 56                # 提醒胶囊高度（比收起态更高，突出文字）
+ALERT_PEEK_DURATION_MS = 15000   # 提醒胶囊停留时长
+ALERT_PEEK_EXTEND_MS = 3000      # 光标停在胶囊上时的续时
 
 ROW_NORMAL_STYLE = (
     f"QFrame#eggRow{{background:{CARD_BG};border:1px solid rgba(255,255,255,0.06);"
@@ -2787,6 +2792,8 @@ class Island(QWidget):
         self._pulse_anim = None
         self._animating = False
         self._alert_wave = 0.0
+        self._alert_sweep = 0.0
+        self._alert_peek_active = False
 
         self.setWindowFlags(Qt.WindowType.FramelessWindowHint
                             | Qt.WindowType.WindowStaysOnTopHint
@@ -3018,6 +3025,11 @@ class Island(QWidget):
         self._alert_glow_timer = QTimer(self)
         self._alert_glow_timer.setInterval(ALERT_GLOW_INTERVAL_MS)
         self._alert_glow_timer.timeout.connect(self._tick_alert_glow)
+        # 到期/定时提醒的「灵动岛」电子屏胶囊：停留计时 + 悬停续时
+        self._alert_peek_timer = QTimer(self)
+        self._alert_peek_timer.setSingleShot(True)
+        self._alert_peek_timer.setInterval(ALERT_PEEK_DURATION_MS)
+        self._alert_peek_timer.timeout.connect(self._on_alert_peek_timeout)
         # 复用的单发定时器（替代每次 leave/关弹窗都新建 singleShot 导致旧定时器堆积连弹）
         self._collapse_timer = QTimer(self)
         self._collapse_timer.setSingleShot(True)
@@ -3154,7 +3166,31 @@ class Island(QWidget):
                              int(230 + (197 - 230) * k),
                              int(200 + (66 - 200) * k),
                              210)
-                p.setPen(QPen(col, 3))
+                if getattr(self, "_alert_peek_active", False):
+                    # 电子屏提醒胶囊：外圈柔光 + 扫描高光，像门头 LED 广告屏一样醒目但不刺眼
+                    glow_k = 0.5 + 0.5 * math.sin(2 * math.pi * float(getattr(self, "_alert_wave", 0.0)))
+                    for i in range(4, 0, -1):
+                        grow = i * 2.0
+                        p.setPen(QPen(QColor(col.red(), col.green(), col.blue(),
+                                             int(16 + 16 * (i / 4.0) * (0.6 + 0.4 * glow_k))), 2.0))
+                        p.drawRoundedRect(body.adjusted(-grow, -grow, grow, grow),
+                                          radius + grow, radius + grow)
+                    p.save()
+                    clip = QPainterPath()
+                    clip.addRoundedRect(body, radius, radius)
+                    p.setClipPath(clip)
+                    band_w = 120.0
+                    sweep = float(getattr(self, "_alert_sweep", 0.0))
+                    sx = body.left() - band_w + (body.width() + band_w * 2) * sweep
+                    grad = QLinearGradient(sx, 0.0, sx + band_w, 0.0)
+                    grad.setColorAt(0.0, QColor(255, 255, 255, 0))
+                    grad.setColorAt(0.5, QColor(255, 255, 255, 26))
+                    grad.setColorAt(1.0, QColor(255, 255, 255, 0))
+                    p.fillRect(body, grad)
+                    p.restore()
+                    p.setPen(QPen(col, 2.5))
+                else:
+                    p.setPen(QPen(col, 3))
                 p.drawRoundedRect(body, radius, radius)
             elif getattr(self, "_codex_peek_active", False):
                 # 新重置提醒胶囊：金色描边（与细条未读亮线同一提醒语义）
@@ -3174,7 +3210,9 @@ class Island(QWidget):
                 p.setPen(QPen(QColor(245, 197, 66, 190), 2))
                 p.drawRoundedRect(body, radius, radius)
             # QQ 式贴边细条：黑底 + 底边实色状态亮线，位于细条掩膜内部完整可见，清晰不刺眼
-            if self.retracted and not self.expanded and not getattr(self, "_codex_peek_active", False):
+            if (self.retracted and not self.expanded
+                    and not getattr(self, "_codex_peek_active", False)
+                    and not getattr(self, "_alert_peek_active", False)):
                 if self.visual_alert:
                     k = 0.5 - 0.5 * math.cos(2 * math.pi * float(getattr(self, "_alert_wave", 0.0)))
                     accent_col = QColor(int(46 + (245 - 46) * k),
@@ -3272,6 +3310,7 @@ class Island(QWidget):
         self._hover_timer.stop()
         self.anim.stop()
         self.radius_anim.stop()
+        self._clear_alert_peek(reset_geometry=False)
         self._codex_peek_active = False
         self._codex_peek_timer.stop()
         if self.retracted and not self.expanded:
@@ -3388,7 +3427,8 @@ class Island(QWidget):
     def _on_anim_finished(self):
         """纯位移滑动收尾：展开对齐最终尺寸；收起则停靠到顶端 6px 细条并收紧掩膜。"""
         try:
-            if getattr(self, "_codex_peek_active", False) and not self.expanded:
+            if ((getattr(self, "_alert_peek_active", False) or getattr(self, "_codex_peek_active", False))
+                    and not self.expanded):
                 # 灵动岛提醒胶囊滑出到位：保持胶囊形态，不落回细条
                 self._update_mask()
                 self.update()
@@ -3574,6 +3614,7 @@ class Island(QWidget):
             return
         self._collapse_timer.stop()
         self._hover_timer.stop()
+        self._clear_alert_peek(reset_geometry=False)
         self._clear_codex_peek()
         self.expanded = True
         self.retracted = False
@@ -3667,7 +3708,10 @@ class Island(QWidget):
             # 含「无蛋」但已无待领/重试：诚实显示今日无待领
             text = f"今日无待领 · 连{self.store.display_streak()}天"
         m = self.SHADOW_M
-        if getattr(self, "_codex_peek_active", False):
+        if getattr(self, "_alert_peek_active", False) and self.visual_alert:
+            # 到期/定时提醒电子屏显示中：不要被常规刷新覆盖成 168px 收起文案
+            self._apply_alert_peek_label()
+        elif getattr(self, "_codex_peek_active", False):
             # 提醒胶囊显示中：别让定时刷新把提醒文字/宽度覆盖掉
             self._apply_codex_peek_label(self._codex_core.data.get("cache") or {})
         else:
@@ -3697,14 +3741,111 @@ class Island(QWidget):
         self.visual_alert = True
         self.alert_reason = str(reason or "有待领福利")
         self._alert_phase = True
+        self._alert_sweep = 0.0
         if not self.alert_timer.isActive():
             self.alert_timer.start()
         if not self._alert_glow_timer.isActive():
             self._alert_glow_timer.start()
         self._render_alert_frame()
-        # 提醒时给一次缩放脉冲（停靠在 6px 细条时不做缩放，保持贴边细线稳定）
+        # 收起态：从 6px 细条滑出「灵动岛」电子屏胶囊，明确显示提醒原因与待领数量
+        if not self.expanded and not self._is_ui_busy():
+            self._start_alert_peek()
+        # 提醒时给一次缩放脉冲（已停靠在 6px 细条时不做缩放，保持贴边细线稳定）
         if not (self._sliver_docked and not self.expanded):
             self._play_pulse_scale()
+
+    def _alert_peek_text(self):
+        """电子屏胶囊文案：原因 + 待领数量 + 操作提示，让收起态也能一眼看懂。"""
+        pending = self.store.pending_count()
+        reason = self.alert_reason or "有待领福利"
+        main = f"还有 {pending} 项待领取" if pending > 0 else "有待领福利"
+        return (
+            f"<span style='color:{ACCENT_GOLD};font-size:15px;font-weight:800'>{reason}</span>"
+            "<span style='color:#636366'>  ·  </span>"
+            f"<span style='color:#ffffff;font-size:16px;font-weight:800'>{main}</span>"
+            "<span style='color:#636366'>  ·  </span>"
+            f"<span style='color:{ACCENT_CYAN};font-size:14px;font-weight:700'>点我展开</span>"
+        )
+
+    def _apply_alert_peek_label(self):
+        m = self.SHADOW_M
+        self.collapsed_label.setStyleSheet(
+            "color:#ffffff;font-size:15px;font-weight:600;background:transparent;")
+        self.collapsed_label.setGeometry(m, m, ALERT_PEEK_W, ALERT_PEEK_H)
+        self.collapsed_label.setText(self._alert_peek_text())
+        if self.collapsed_label.isHidden():
+            self.collapsed_label.show()
+
+    def _start_alert_peek(self):
+        """收起到 6px 细条时，以加高加宽的灵动岛电子屏显示提醒文字，停留后自动收回。"""
+        if self.expanded or self._is_ui_busy():
+            return
+        if getattr(self, "_codex_peek_active", False):
+            self._clear_codex_peek()
+        first = not getattr(self, "_alert_peek_active", False)
+        self._alert_peek_active = True
+        self._sliver_docked = False
+        self._hover_timer.stop()
+        self._collapse_timer.stop()
+        self._radius = float(ALERT_PEEK_H) / 2.0
+        self._apply_alert_peek_label()
+        target = self._window_rect(ALERT_PEEK_W, ALERT_PEEK_H)
+        cur = self.geometry()
+        if first:
+            self.anim.stop()
+            # 从屏幕顶端内侧整体滑出，避免高度从 40→56 时在顶边先露出半截文字
+            start_pos = QPoint(target.x(), self._screen_top_y() + 2 - target.height())
+            self.setGeometry(start_pos.x(), start_pos.y(), target.width(), target.height())
+            self.anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.anim.setDuration(EXPAND_SLIDE_MS)
+            self.anim.setStartValue(start_pos)
+            self.anim.setEndValue(target.topLeft())
+            self.anim.start()
+        elif self.geometry() != target:
+            self.setGeometry(target)
+        self._update_mask()
+        self.update()
+        self._alert_peek_timer.start(ALERT_PEEK_DURATION_MS)
+        self._sync_codex_blink_state()
+        log(f"alert peek shown: pending={self.store.pending_count()}")
+
+    def _clear_alert_peek(self, reset_geometry=False):
+        was_active = getattr(self, "_alert_peek_active", False)
+        self._alert_peek_active = False
+        timer = getattr(self, "_alert_peek_timer", None)
+        if timer is not None:
+            timer.stop()
+        if was_active and reset_geometry and not self.expanded:
+            self.collapsed_label.hide()
+            self._sliver_docked = True
+            self._radius = float(RADIUS_COLLAPSED)
+            self.setGeometry(self._retracted_rect())
+            self._update_mask()
+            self.update()
+
+    def _end_alert_peek(self):
+        if not getattr(self, "_alert_peek_active", False):
+            return
+        self._alert_peek_active = False
+        self._alert_peek_timer.stop()
+        self.expanded = False
+        self.retracted = True
+        self._sliver_docked = False
+        self.collapse()
+        self._sync_codex_blink_state()
+
+    @safe_slot
+    def _on_alert_peek_timeout(self):
+        if not getattr(self, "_alert_peek_active", False):
+            return
+        if not self.visual_alert or self.expanded:
+            self._clear_alert_peek(reset_geometry=not self.expanded)
+            self.refresh_collapsed()
+            return
+        if self._is_ui_busy() or self.geometry().contains(QCursor.pos()):
+            self._alert_peek_timer.start(ALERT_PEEK_EXTEND_MS)
+            return
+        self._end_alert_peek()
 
     @safe_slot
     def _tick_alert_glow(self):
@@ -3713,16 +3854,21 @@ class Island(QWidget):
             self._alert_glow_timer.stop()
             return
         self._alert_wave = (self._alert_wave + ALERT_GLOW_INTERVAL_MS / float(ALERT_WAVE_PERIOD_MS)) % 1.0
+        self._alert_sweep = (self._alert_sweep + ALERT_GLOW_INTERVAL_MS / 2600.0) % 1.0
         self.update()
 
     def stop_visual_alert(self):
         was_active = self.visual_alert or self.alert_timer.isActive()
+        was_peek = getattr(self, "_alert_peek_active", False)
         self.visual_alert = False
         self.alert_reason = ""
         self._alert_phase = False
         self.alert_timer.stop()
         self._alert_glow_timer.stop()
         self._alert_wave = 0.0
+        self._alert_sweep = 0.0
+        if was_peek:
+            self._clear_alert_peek(reset_geometry=not self.expanded)
         self._apply_row_alert_style()
         if self.tray_icon is not None and self.tray_available:
             try:
@@ -3895,7 +4041,7 @@ class Island(QWidget):
             return
         self._cleaned_up = True
         for name in ("anim", "radius_anim", "_pulse_anim", "_panel_op_anim", "_panel_pos_anim",
-                     "pulse_timer", "clock_timer", "alert_timer", "_alert_glow_timer",
+                     "pulse_timer", "clock_timer", "alert_timer", "_alert_glow_timer", "_alert_peek_timer",
                      "_toast_timer", "_undo_timer", "_screen_debounce", "_codex_poll_timer", "_codex_blink_timer",
                      "_codex_peek_timer", "_open_state_timer"):
             obj = getattr(self, name, None)
@@ -3905,6 +4051,7 @@ class Island(QWidget):
                 except Exception:
                     pass
         self.visual_alert = False
+        self._alert_peek_active = False
         if hasattr(self, "_codex_fetcher"):
             try:
                 self._codex_fetcher.abort_all()
@@ -4254,19 +4401,21 @@ class Island(QWidget):
 
     @safe_slot
     def mousePressEvent(self, e):
-        # 点击灵动岛即确认已看到视觉提醒，停止闪烁
-        self.stop_visual_alert()
+        # 点击灵动岛即确认已看到视觉提醒，停止闪烁；左键从当前胶囊位置直接展开，避免先闪回细条
         if e.button() == Qt.MouseButton.LeftButton and not self.expanded:
             self._hover_timer.stop()
             self._collapse_timer.stop()
             self.expand()
-        elif e.button() == Qt.MouseButton.RightButton and not self.expanded:
-            # 右键菜单优先：取消悬停展开计时，避免菜单下面又弹出面板
-            self._hover_timer.stop()
-            self._collapse_timer.stop()
-            if getattr(self, "_codex_peek_active", False):
-                self._end_codex_peek()
-            self._show_island_menu(e.globalPosition().toPoint())
+            self.stop_visual_alert()
+        else:
+            self.stop_visual_alert()
+            if e.button() == Qt.MouseButton.RightButton and not self.expanded:
+                # 右键菜单优先：取消悬停展开计时，避免菜单下面又弹出面板
+                self._hover_timer.stop()
+                self._collapse_timer.stop()
+                if getattr(self, "_codex_peek_active", False):
+                    self._end_codex_peek()
+                self._show_island_menu(e.globalPosition().toPoint())
         super().mousePressEvent(e)
 
     def _build_island_menu(self):
@@ -4840,7 +4989,7 @@ class Island(QWidget):
 
     def _start_codex_peek(self, status):
         """以「灵动岛」顶部胶囊提示条提醒新重置：不展开面板，停留数秒后自动收回细条。"""
-        if self.expanded or self._is_ui_busy():
+        if self.expanded or self._is_ui_busy() or getattr(self, "_alert_peek_active", False):
             return
         first = not self._codex_peek_active
         self._codex_peek_active = True
@@ -4903,7 +5052,8 @@ class Island(QWidget):
         if timer is None or not hasattr(self, "_codex_core"):
             return
         need = (bool(self._codex_core.data.get("unread")) and self.retracted and not self.expanded
-                and not getattr(self, "_codex_peek_active", False))
+                and not getattr(self, "_codex_peek_active", False)
+                and not getattr(self, "_alert_peek_active", False))
         if need and not timer.isActive():
             self._codex_blink_phase = True
             timer.start()
@@ -4913,7 +5063,8 @@ class Island(QWidget):
 
     @safe_slot
     def _tick_codex_blink(self):
-        if not (self._codex_core.data.get("unread") and self.retracted and not self.expanded):
+        if not (self._codex_core.data.get("unread") and self.retracted and not self.expanded
+                and not getattr(self, "_alert_peek_active", False)):
             self._sync_codex_blink_state()
             self.update()
             return

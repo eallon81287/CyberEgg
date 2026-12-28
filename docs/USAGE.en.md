@@ -105,9 +105,20 @@ The app also uses a Windows named mutex for single-instance protection: launchin
   - A top capsule slides down from the 6px sliver (about 9 seconds, mouse hover extends it, never expands the whole panel): gold border + "⚡ Codex 全员重置 · 点我查看"; clicking it expands the panel;
   - Meanwhile the sliver's bottom line breathes between cyan and gold, with one tray balloon and one sound (subject to the mute switch);
   - Clicking the capsule, or "知道了" (Got it) on the panel's top gold alert bar (or the card/details), clears the new-reset mark; until acknowledged the sliver keeps blinking cyan/gold.
-- Right-click the island → "Codex 重置雷达" to disable tracking, disable new-reset alerts, refresh now, or open details and the original tweet. The card also has its own right-click menu.
-- Notes: card times use local system time; the "7-day probability" is a reference computed by the tracker from historical frequency, not an official promise. Personal 5-hour/weekly quota windows vary by account (check `/status` or the usage page in Codex) — this feature tracks official global extra resets.
-- Separate state lives in `codex_tracker.json` (enabled flags, seen event key, unread flag, latest cache) and is never written into `data.json`.
+- **Instant message alerts**: scheduled-reset announcements (`scheduled_reset`) and watch chatter (`active_watch`) also pop the Dynamic Island capsule + tray balloon + sound on the next poll (the panel is never forced open).
+  - A scheduled capsule shows the exact reset time in local time: "⏰ Codex 预告 MM-DD HH:MM 全员重置 · 点我查看";
+  - A watch capsule reads "👀 Codex 重置风声 · 点我查看";
+  - The very first poll only establishes the message baseline; even the first-ever schedule or watch message after that alerts immediately. Repeated polls of the same tweet never re-alert.
+- **T-10h and T-5h countdown reminders**: when a scheduled reset has an exact time, Dynamic Island countdown capsules fire about 10 hours and 5 hours before it (about 9 seconds, hover extends), plus tray balloon and sound:
+  - e.g. "⏰ 距 Codex 预告重置约 10 小时 · 点我查看" / "⏰ 距 Codex 预告重置约 5 小时 · 点我查看"; if the panel is already expanded, a toast is shown instead (no stacked capsule);
+  - Checked every 20 seconds; delivered milestones persist in `codex_tracker.json`, so polling or restarts never repeat them;
+  - If the app was asleep/offline and missed the 10h mark, only the currently valid reminder is sent in the 5h window (hours rounded up from remaining time, e.g. "约 4 小时"), never a burst of stale milestones;
+  - If a new schedule arrives with under 10h/5h left, its instant capsule already states the exact time and does not also fire a countdown at that moment;
+  - If the same announcement changes its time, milestones are rescheduled; cancelled, landed, or expired schedules stop countdown alerts automatically;
+  - Every alert (instant and countdown) is controlled by the right-click switch "重置消息提醒（即时 + 预告前10/5小时）" and the global mute switch.
+- Right-click the island → "Codex 重置雷达" to disable tracking or message alerts, refresh now, or open details and the original tweet. The card also has its own right-click menu.
+- Notes: card times use local system time; the "7-day probability" is a reference computed by the tracker from historical frequency, not an official promise. Personal 5-hour/weekly quota windows vary by account (check `/status` or the usage page in Codex) — this feature tracks official global extra resets. T-10h/T-5h alerts rely on the structured exact time in the tracker's `scheduled_reset.scheduled_for`.
+- Separate state lives in `codex_tracker.json` (enabled flags, seen event key, unread flag, schedule/watch dedup keys, current schedule time and delivered 10h/5h milestones, latest cache) and is never written into `data.json`.
 
 ## Data and Privacy
 
@@ -118,7 +129,7 @@ All data is stored as plain text in the app directory:
 - `data.json`: egg names, launch targets (`.lnk` or URL), icon source, account note `account`, state and claim times, `claim_count`, duplicate-count fields (`claim_counted_cycle` / `pre_claim_count` / `pre_claim_last_at`), reset mode, reminder & streak data, expiry visual toggle `expiry_visual_alert`, screen selection, and the last 2000 state transitions in `history`.
   - Older `data.json` files are migrated automatically with missing fields added, **fully preserving existing eggs, states, `claim_count`, and claim times** — never deleting eggs or zeroing counts.
   - URL query parameters stay only in local `data.json` and are never sent with favicon requests; logs strip query/fragment when recording URLs.
-- `codex_tracker.json`: Codex Reset Radar flags, seen-event baseline, unread flag, and latest status cache (deleting it only resets the tracking baseline, never egg data).
+- `codex_tracker.json`: Codex Reset Radar flags, seen-event baseline, unread flag, schedule/watch message dedup keys, current schedule time and delivered 10h/5h milestones, and latest status cache (deleting it only resets the tracking baseline, never egg data).
 - `open_sessions.json`: running apps launched via the "Open" button (egg id, exe path, used to show "Close"); entries are removed automatically when the app exits; deleting the file simply resets buttons to "Open" without affecting egg data.
 - `data.json.bak`: the last known-good automatic backup. Every write goes to a temp file, `fsync`s, then atomically replaces the target, updating `.bak` first.
   - If the main file is corrupt and `.bak` is usable: the corrupt file is archived as `data.json.corrupt-<timestamp>` and restored from backup.

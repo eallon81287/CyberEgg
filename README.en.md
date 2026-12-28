@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 92 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 114 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -48,7 +48,7 @@ It is not tied to any platform and never claims anything on your behalf — ever
 | **QQ-style edge sliver island** | Idle state shows only a 6px sliver at the top edge; hover ~110ms or click to expand, move away ~500ms to collapse; multi-monitor aware. |
 | **Non-intrusive reminders** | On expiry or the daily reminder time, a Dynamic Island LED-style capsule pops out with "每日领取提醒 · 还有 N 项待领取 · 点我展开", then retracts to the sliver after ~15s (hover extends); sound can be muted from three synced points; the full panel is never forced open. |
 | **Open / one-click close** | Inline button cycles "Opening → Close → Closing"; sends `WM_CLOSE` first and never force-kills when a visible confirmation dialog exists. |
-| **Codex Reset Radar** | Keyless public APIs track OpenAI's global Codex quota resets; new resets slide out a gold-bordered island capsule + sliver flash + tray balloon + sound without expanding the full panel. |
+| **Codex Reset Radar** | Keyless public APIs track OpenAI's global Codex quota resets; new resets, scheduled announcements, and watch chatter each pop a gold-bordered island capsule immediately (plus tray balloon + sound). Scheduled resets with an exact time also get T-10h and T-5h countdown capsules — never expanding the full panel. |
 | **Local & recoverable** | Plain-text local storage with atomic writes, automatic backup, and corruption protection; no account, no telemetry, no platform APIs. |
 
 ## Screenshots
@@ -110,7 +110,11 @@ Tracks **OpenAI's extra quota resets for all Codex users** (full resets, banked 
   - A gold-bordered capsule slides out from the 6px sliver — "⚡ Codex 全员重置 · 点我查看" — for about 9 seconds (hovering extends it, clicking it expands the panel);
   - The sliver's bottom line breathes between cyan and gold, with a tray balloon and a sound (controlled by the mute switch);
   - Clicking the capsule, or "知道了" / details in the panel's top alert bar, clears the unread state; otherwise the sliver keeps blinking.
-- **Controls**: right-click the island → "Codex 重置雷达" to disable tracking/notifications, refresh now, or open the original tweet. State lives in `codex_tracker.json`, never in `data.json`.
+- **Instant message alerts**: scheduled-reset announcements (`scheduled_reset`) and watch chatter (`active_watch`) also pop the Dynamic Island capsule + tray balloon + sound on the next poll. A scheduled capsule shows the exact reset time in local time; a watch capsule reads "👀 Codex 重置风声 · 点我查看". The very first poll only establishes the message baseline, so later messages are never missed.
+- **T-10h and T-5h reminders**: when a scheduled reset has an exact time, countdown capsules fire again about 10 hours and 5 hours before it (e.g. "⏰ 距 Codex 预告重置约 10 小时 · 点我查看"). Delivered milestones persist in `codex_tracker.json`, so polling or restarts never repeat them.
+  - If the app was asleep/offline and missed the 10h mark, only the currently valid 5h reminder is sent in the 5h window (no burst of stale milestones). If a new announcement arrives with under 10h/5h remaining, its instant capsule already states the exact time and does not immediately repeat a countdown.
+  - If the same announcement later changes its time, milestones are rescheduled; a cancelled, landed, or expired schedule stops countdown alerts automatically.
+- **Controls**: right-click the island → "Codex 重置雷达" to disable tracking or message alerts ("重置消息提醒（即时 + 预告前10/5小时）"), refresh now, or open the original tweet. State lives in `codex_tracker.json`, never in `data.json`.
 
 > Full fields, time semantics, and limitations: [docs/USAGE.en.md](docs/USAGE.en.md#codex-global-reset-radar).
 
@@ -140,9 +144,9 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 |---|---|---:|
 | [`tests/test_core_ui.py`](tests/test_core_ui.py) | Legacy save migration, claim/undo, right-click states, streaks, reminders, tray & exit, drop/edit | 9 |
 | [`tests/test_smooth.py`](tests/test_smooth.py) | Sliver hover threshold, expand/collapse animation, 10 rapid interrupts, timer reuse | 15 |
-| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing & source selection, state-machine dedup, UI isolation, capsule alert, unread confirmation | 34 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing & source selection, state-machine dedup, UI isolation, capsule alert, unread confirmation, instant schedule/watch alerts, T-10h/T-5h countdowns | 56 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | Target resolution, process enumeration, Opening/Close/Closing, timeout fallback | 34 |
-| **Total** | | **92** |
+| **Total** | | **114** |
 
 ## Project Structure
 
@@ -178,7 +182,7 @@ CyberEgg/
 Issues, PRs, and forks are welcome:
 
 - **Bugs / ideas**: open an [Issue](https://github.com/eallon81287/CyberEgg/issues) with your OS version and reproduction steps (redact personal paths in logs);
-- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 92 cases pass;
+- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 114 cases pass;
 - **Security issues**: do not open a public issue — report privately as described in [SECURITY.md](SECURITY.md);
 - **Usage details**: see [docs/USAGE.en.md](docs/USAGE.en.md) for complete interaction rules, deployment notes, and storage schema.
 

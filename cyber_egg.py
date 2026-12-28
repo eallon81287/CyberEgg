@@ -137,9 +137,11 @@ COLLAPSE_DELAY_MS = 500           # 鼠标离开面板后的收起延迟（单�
 EXPAND_SLIDE_MS = 280             # 展开纯位移下滑时长（OutCubic 平滑减速，无过冲回弹）
 COLLAPSE_SLIDE_MS = 220           # 收起纯位移上滑时长（更快离开，不拖沓）
 # Codex 新重置「灵动岛」胶囊提醒：不展开整块面板，只在顶端浮出胶囊提示条，数秒后自动收回细条
-CODEX_PEEK_W = 224               # 新重置提醒胶囊宽度
+CODEX_PEEK_W = 224               # 新重置/风声提醒胶囊宽度
+CODEX_SCHED_PEEK_W = 380         # 预告/倒计时提醒胶囊宽度（要显示具体时间/剩余小时）
 CODEX_PEEK_DURATION_MS = 9000    # 提醒胶囊停留时长
 CODEX_PEEK_EXTEND_MS = 3000      # 光标停在胶囊上时的续时
+CODEX_SCHED_MILESTONES = (("10h", 10 * 3600), ("5h", 5 * 3600))  # 预告重置前 10 小时、5 小时提醒
 # 到期 / 每日定时提醒「灵动岛」电子屏胶囊：收起态弹出显示具体文字，不再只靠 6px 细条变色闪烁
 ALERT_PEEK_W = 500               # 提醒胶囊宽度（可随屏幕宽度自动收敛）
 ALERT_PEEK_H = 56                # 提醒胶囊高度（比收起态更高，突出文字）
@@ -1057,6 +1059,25 @@ def codex_event_key(latest):
     return "at:" + str(latest.get("latest_at") or "")
 
 
+def codex_message_key(prefix, tweet_id="", url="", observed_at="", *fallback):
+    """预告/风声消息去重 key：优先 X 状态 ID；其次 observed_at/正文等稳定字段。"""
+    tid = str(tweet_id or "").strip()
+    if not tid and isinstance(url, str):
+        m = re.search(r"/status(?:es)?/(\d{10,})", url)
+        if m:
+            tid = m.group(1)
+    if tid:
+        return f"{prefix}:tw:{tid}"
+    obs = str(observed_at or "").strip()
+    if obs:
+        raw = "|".join([obs] + [str(x or "").strip() for x in fallback])
+        return f"{prefix}:at:{raw[:220]}"
+    if isinstance(url, str) and url.strip():
+        return f"{prefix}:url:{url.strip()}"
+    raw = "|".join(str(x or "").strip() for x in fallback)
+    return f"{prefix}:raw:{raw[:220]}" if raw.strip("|") else ""
+
+
 def codex_tweet_dt(status):
     """由推文 ID（X snowflake）还原真实发布时间；解析不了返回 None。"""
     if not isinstance(status, dict):
@@ -1139,14 +1160,18 @@ def parse_codex_status(provider_key, raw):
             unannounced_at = cand
 
     watch_level, watch_expires_at, watch_text, watch_url = None, None, "", ""
+    watch_id, watch_observed_at = "", None
     aw = d.get("active_watch")
     if isinstance(aw, dict) and (aw.get("level") or aw.get("text") or aw.get("expires_at")):
         watch_level = str(aw.get("level") or "elevated")
         watch_expires_at = aw.get("expires_at") if _utc_dt(aw.get("expires_at")) is not None else None
         watch_text = clean_codex_text(aw.get("text"), 240)
         watch_url = aw.get("tweet_url") if isinstance(aw.get("tweet_url"), str) else ""
+        watch_id = str(aw.get("tweet_id") or "")
+        watch_observed_at = aw.get("observed_at") if _utc_dt(aw.get("observed_at")) is not None else None
 
     sched_for, sched_type, sched_status, sched_text, sched_url = None, "", "", "", ""
+    sched_id, sched_observed_at = "", None
     sr = d.get("scheduled_reset")
     if isinstance(sr, dict) and _utc_dt(sr.get("scheduled_for")) is not None:
         sched_for = sr.get("scheduled_for")
@@ -1154,6 +1179,8 @@ def parse_codex_status(provider_key, raw):
         sched_status = str(sr.get("status") or "")
         sched_text = clean_codex_text(sr.get("text"), 240)
         sched_url = sr.get("tweet_url") if isinstance(sr.get("tweet_url"), str) else ""
+        sched_id = str(sr.get("tweet_id") or "")
+        sched_observed_at = sr.get("observed_at") if _utc_dt(sr.get("observed_at")) is not None else None
 
     forecast_claim, forecast_days = None, 7
     fc = d.get("forecast")
@@ -1192,11 +1219,15 @@ def parse_codex_status(provider_key, raw):
         "watch_expires_at": watch_expires_at,
         "watch_text": watch_text,
         "watch_url": watch_url,
+        "watch_id": watch_id,
+        "watch_observed_at": watch_observed_at,
         "sched_for": sched_for,
         "sched_type": sched_type,
         "sched_status": sched_status,
         "sched_text": sched_text,
         "sched_url": sched_url,
+        "sched_id": sched_id,
+        "sched_observed_at": sched_observed_at,
         "checked_at": checked_at,
     }
     out["event_key"] = codex_event_key(out)
@@ -1285,9 +1316,12 @@ class CodexTrackerCore:
     def __init__(self, path=None):
         self.path = path or CODEX_TRACK_FILE
         self.data = {
-            "version": 1, "enabled": True, "notify_new": True,
+            "version": 2, "enabled": True, "notify_new": True,
             "seen_key": "", "seen_at": "", "unread": False,
             "cache": None, "last_ok_at": None,
+            # 预告/风声消息提醒：独立于最近一次重置；sched_reminded 记录当前预告已提醒的节点
+            "sched_key": "", "sched_for": "", "sched_reminded": [], "watch_key": "",
+            "messages_initialized": False,
         }
         self._load()
 
@@ -1303,9 +1337,16 @@ class CodexTrackerCore:
                 self.data["enabled"] = raw["enabled"]
             if isinstance(raw.get("notify_new"), bool):
                 self.data["notify_new"] = raw["notify_new"]
-            for k in ("seen_key", "seen_at"):
+            for k in ("seen_key", "seen_at", "sched_key", "sched_for", "watch_key"):
                 if isinstance(raw.get(k), str):
                     self.data[k] = raw[k]
+            # 兼容旧版 codex_tracker.json：没有预告/风声字段时沿用默认值
+            reminded = raw.get("sched_reminded")
+            if isinstance(reminded, list):
+                valid_ms = {k for k, _ in CODEX_SCHED_MILESTONES}
+                self.data["sched_reminded"] = [m for m in reminded if m in valid_ms]
+            if isinstance(raw.get("messages_initialized"), bool):
+                self.data["messages_initialized"] = raw["messages_initialized"]
             if isinstance(raw.get("unread"), bool):
                 self.data["unread"] = raw["unread"]
             if isinstance(raw.get("cache"), dict):
@@ -1390,6 +1431,106 @@ class CodexTrackerCore:
         self.data["last_ok_at"] = datetime.datetime.now().isoformat(timespec="seconds")
         self._save()
         return is_new, True
+
+    def check_schedule_countdown(self, now_utc=None):
+        """检查当前有效预告是否进入 T-10h / T-5h 窗口；每个节点只提醒一次，并落盘防重启重复。"""
+        sched_for = self.data.get("sched_for") or ""
+        sched_dt = _utc_dt(sched_for)
+        if sched_dt is None:
+            return []
+        now_utc = now_utc or datetime.datetime.now(datetime.timezone.utc)
+        remaining = (sched_dt - now_utc).total_seconds()
+        if remaining <= 0:
+            return []
+        # 只取“当前所在窗口”的最近一个节点：若睡过了 10h，到了 5h 窗口只补发当前有效的 5h，不连发旧节点
+        milestone = None
+        if CODEX_SCHED_MILESTONES[1][1] < remaining <= CODEX_SCHED_MILESTONES[0][1]:
+            milestone = CODEX_SCHED_MILESTONES[0][0]
+        elif 0 < remaining <= CODEX_SCHED_MILESTONES[1][1]:
+            milestone = CODEX_SCHED_MILESTONES[1][0]
+        if milestone is None:
+            return []
+        reminded = list(self.data.get("sched_reminded") or [])
+        if milestone in reminded:
+            return []
+        reminded.append(milestone)
+        self.data["sched_reminded"] = reminded
+        self._save()
+        hours = max(1, int(math.ceil(remaining / 3600.0)))
+        return [{"milestone": milestone, "sched_for": sched_for,
+                 "remaining_sec": remaining, "hours": hours}]
+
+    def apply_messages(self, status, now_utc=None, include_countdown=True):
+        """处理「有明确时间的重置预告」与「重置风声」消息。
+
+        返回事件字典：scheduled_new（新预告消息即时提醒）、watch_new（新风声消息即时提醒）、
+        countdowns（T-10h/T-5h 倒计时提醒列表）。首次见到某类消息只建基线不即时提醒；
+        预告状态与已提醒节点持久化到 codex_tracker.json，重启不重复提醒。
+        """
+        status = status if isinstance(status, dict) else {}
+        now_utc = now_utc or datetime.datetime.now(datetime.timezone.utc)
+        events = {"scheduled_new": False, "watch_new": False, "countdowns": []}
+        changed = False
+        was_initialized = bool(self.data.get("messages_initialized"))
+        if not was_initialized:
+            # 旧版升级/首次运行的首轮只建消息基线；之后哪怕第一条预告/风声出现也要即时提醒
+            self.data["messages_initialized"] = True
+            changed = True
+
+        sched_for = status.get("sched_for")
+        sched_dt = _utc_dt(sched_for)
+        if sched_dt is not None:
+            key = codex_message_key(
+                "sched", status.get("sched_id"), status.get("sched_url"),
+                status.get("sched_observed_at"), sched_for,
+                status.get("sched_type"), status.get("sched_text"))
+            prev_key = self.data.get("sched_key") or ""
+            if key and key != prev_key:
+                remaining = (sched_dt - now_utc).total_seconds()
+                self.data["sched_key"] = key
+                self.data["sched_for"] = sched_for
+                self.data["sched_reminded"] = []
+                changed = True
+                if was_initialized:
+                    events["scheduled_new"] = True
+                    # 新预告到达时若已进入倒计时窗口，即时消息本身已告知准确时间，不叠加同刻倒计时
+                    if remaining <= CODEX_SCHED_MILESTONES[0][1]:
+                        self.data["sched_reminded"].append("10h")
+                    if remaining <= CODEX_SCHED_MILESTONES[1][1]:
+                        self.data["sched_reminded"].append("5h")
+            else:
+                prev_for = self.data.get("sched_for") or ""
+                prev_dt = _utc_dt(prev_for)
+                if prev_dt != sched_dt:
+                    self.data["sched_for"] = sched_for
+                    if prev_dt is not None:
+                        # 同一条消息后续改口改了时间：按新时间重排 10h/5h 节点
+                        self.data["sched_reminded"] = []
+                    changed = True
+        else:
+            # API 已不再给出预告（取消/已落地/过期）：清空有效时间；保留 sched_key 防旧源反复抖动静默重报
+            if self.data.get("sched_for"):
+                self.data["sched_for"] = ""
+                changed = True
+
+        watch_key = ""
+        if status.get("watch_level") or status.get("watch_url") or status.get("watch_text"):
+            watch_key = codex_message_key(
+                "watch", status.get("watch_id"), status.get("watch_url"),
+                status.get("watch_observed_at"), status.get("watch_level"),
+                status.get("watch_expires_at"), status.get("watch_text"))
+            prev_watch = self.data.get("watch_key") or ""
+            if watch_key and watch_key != prev_watch:
+                self.data["watch_key"] = watch_key
+                changed = True
+                if was_initialized:
+                    events["watch_new"] = True
+
+        if changed:
+            self._save()
+        if include_countdown:
+            events["countdowns"] = self.check_schedule_countdown(now_utc=now_utc)
+        return events
 
 
 class CodexStatusFetcher(QObject):
@@ -3133,6 +3274,8 @@ class Island(QWidget):
         self._codex_blink_timer.setInterval(1200)
         self._codex_blink_timer.timeout.connect(self._tick_codex_blink)
         self._codex_peek_active = False
+        self._codex_peek_text = ""
+        self._codex_peek_w = CODEX_PEEK_W
         self._codex_peek_timer = QTimer(self)
         self._codex_peek_timer.setSingleShot(True)
         self._codex_peek_timer.setInterval(CODEX_PEEK_DURATION_MS)
@@ -3391,6 +3534,8 @@ class Island(QWidget):
         self.radius_anim.stop()
         self._clear_alert_peek(reset_geometry=False)
         self._codex_peek_active = False
+        self._codex_peek_text = ""
+        self._codex_peek_w = CODEX_PEEK_W
         self._codex_peek_timer.stop()
         if self.retracted and not self.expanded:
             self._sliver_docked = True
@@ -3792,7 +3937,10 @@ class Island(QWidget):
             self._apply_alert_peek_label()
         elif getattr(self, "_codex_peek_active", False):
             # 提醒胶囊显示中：别让定时刷新把提醒文字/宽度覆盖掉
-            self._apply_codex_peek_label(self._codex_core.data.get("cache") or {})
+            self._apply_codex_peek_label(
+                self._codex_core.data.get("cache") or {},
+                text=getattr(self, "_codex_peek_text", "") or None,
+                width=getattr(self, "_codex_peek_w", None))
         else:
             self.collapsed_label.setText(text)
             self.collapsed_label.setStyleSheet(
@@ -4523,7 +4671,7 @@ class Island(QWidget):
         act_c_on.setCheckable(True)
         act_c_on.setChecked(bool(self._codex_core.data.get("enabled", True)))
         act_c_on.toggled.connect(self._on_codex_enabled_toggled)
-        act_c_notify = sub.addAction("新重置活跃提醒（胶囊提示条+细线+提示音）")
+        act_c_notify = sub.addAction("重置消息提醒（即时 + 预告前10/5小时）")
         act_c_notify.setCheckable(True)
         act_c_notify.setChecked(bool(self._codex_core.data.get("notify_new", True)))
         act_c_notify.toggled.connect(self._on_codex_notify_toggled)
@@ -5024,14 +5172,91 @@ class Island(QWidget):
         if ok and isinstance(payload, dict):
             is_new, accepted = self._codex_core.apply_status(payload)
             self._codex_error = ""
+            events = {"scheduled_new": False, "watch_new": False, "countdowns": []}
+            if accepted:
+                events = self._codex_core.apply_messages(
+                    payload,
+                    include_countdown=(not self._is_ui_busy()
+                                       and not getattr(self, "_alert_peek_active", False)))
             log(f"codex status ok provider={payload.get('provider')} new={is_new} accepted={accepted}")
-            if accepted and is_new and self._codex_core.data.get("notify_new", True):
-                self._notify_codex_new_reset(payload)
+            if accepted and self._codex_core.data.get("notify_new", True):
+                # 同一轮有多种消息时只弹最紧急的一条，避免多个灵动岛胶囊互相覆盖
+                if is_new:
+                    self._notify_codex_new_reset(payload)
+                elif events.get("scheduled_new"):
+                    self._notify_codex_scheduled(payload)
+                elif events.get("countdowns"):
+                    self._notify_codex_countdown(payload, events["countdowns"][0])
+                elif events.get("watch_new"):
+                    self._notify_codex_watch(payload)
         else:
             self._codex_error = str(err_msg or "网络请求失败")
             log(f"codex status failed: {self._codex_error}", logging.WARNING)
         self._sync_codex_card()
         self.update()
+
+    def _notify_codex_capsule(self, status, text, width, tray_title, tray_body, toast_text, kind):
+        """统一弹出 Codex 灵动岛胶囊提醒 + 托盘气泡 + 提示音；已展开时改为面板 toast，不叠胶囊。"""
+        self._sync_codex_blink_state()
+        try:
+            self.play_beep()
+        except Exception:
+            log_exception("codex play beep")
+        if self.tray_icon is not None and self.tray_available:
+            try:
+                self.tray_icon.showMessage(tray_title, tray_body, self.tray_icon.icon(), 10000)
+            except Exception:
+                log_exception("codex tray message")
+        if self.expanded:
+            self.show_toast(toast_text)
+        elif not self._is_ui_busy():
+            self._start_codex_peek(status, text=text, width=width)
+        log(f"codex reminder notified: {kind}")
+
+    def _notify_codex_scheduled(self, status):
+        st = status or {}
+        when_txt = _fmt_local(st.get("sched_for"))
+        type_txt = codex_type_label(st.get("sched_type") or st.get("reset_type"))
+        text = f"⏰ Codex 预告 {when_txt} {type_txt} · 点我查看"
+        self._notify_codex_capsule(
+            st, text, CODEX_SCHED_PEEK_W, "Codex 重置预告",
+            f"预告 {when_txt}（本机时间）进行{type_txt}，点灵动岛查看（{st.get('source_name')}）",
+            f"Codex 有新的重置预告：{when_txt} · {type_txt}，详情见顶部卡片", "scheduled")
+
+    def _notify_codex_watch(self, status):
+        st = status or {}
+        lvl_cn = "较强" if st.get("watch_level") == "strong" else "一般"
+        text = "👀 Codex 重置风声 · 点我查看"
+        self._notify_codex_capsule(
+            st, text, CODEX_PEEK_W, "Codex 重置风声",
+            f"{lvl_cn}观察信号（非官方承诺），点灵动岛查看（{st.get('source_name')}）",
+            f"Codex 出现{lvl_cn}重置风声，详情见顶部卡片", "watch")
+
+    def _notify_codex_countdown(self, status, item):
+        st = status or {}
+        item = item or {}
+        sched_for = item.get("sched_for") or st.get("sched_for")
+        when_txt = _fmt_local(sched_for)
+        hours = max(1, _safe_int(item.get("hours"), 1))
+        text = f"⏰ 距 Codex 预告重置约 {hours} 小时 · 点我查看"
+        self._notify_codex_capsule(
+            st, text, CODEX_SCHED_PEEK_W, "Codex 重置预告倒计时",
+            f"预告 {when_txt}（本机时间）重置，还有约 {hours} 小时，点灵动岛查看",
+            f"距 Codex 预告重置约 {hours} 小时（{when_txt}）", f"countdown-{item.get('milestone', '')}")
+
+    @safe_slot
+    def _check_codex_countdowns(self):
+        """每 20 秒时钟检查一次 T-10h / T-5h：应用睡醒错过节点时也只补当前有效的一条。"""
+        if not self._codex_core.data.get("enabled", True):
+            return
+        if not self._codex_core.data.get("notify_new", True):
+            return
+        if self._is_ui_busy() or getattr(self, "_alert_peek_active", False):
+            return
+        events = self._codex_core.check_schedule_countdown()
+        if events:
+            st = self._codex_core.data.get("cache") or {}
+            self._notify_codex_countdown(st, events[0])
 
     def _notify_codex_new_reset(self, status):
         """新重置提醒：顶部「灵动岛」胶囊提示条 + 细条青金亮线 + 托盘气泡 + 提示音；绝不展开整块面板。"""
@@ -5054,30 +5279,35 @@ class Island(QWidget):
             self._start_codex_peek(status)
         log("codex new reset notified")
 
-    def _apply_codex_peek_label(self, st):
+    def _apply_codex_peek_label(self, st, text=None, width=None):
         st = st or {}
-        type_txt = codex_type_label(st.get("reset_type")) if st else "额度重置"
-        text = f"⚡ Codex {type_txt} · 点我查看"
+        if text is None:
+            type_txt = codex_type_label(st.get("reset_type")) if st else "额度重置"
+            text = f"⚡ Codex {type_txt} · 点我查看"
+        w = max(120, int(width or CODEX_PEEK_W))
+        self._codex_peek_text = text
+        self._codex_peek_w = w
         m = self.SHADOW_M
-        self.collapsed_label.setGeometry(m, m, CODEX_PEEK_W, self.COLLAPSED_H)
+        self.collapsed_label.setGeometry(m, m, w, self.COLLAPSED_H)
         self.collapsed_label.setStyleSheet(
             f"color:{ACCENT_GOLD};font-size:13px;font-weight:700;background:transparent;")
         self.collapsed_label.setText(text)
         if self.collapsed_label.isHidden():
             self.collapsed_label.show()
 
-    def _start_codex_peek(self, status):
-        """以「灵动岛」顶部胶囊提示条提醒新重置：不展开面板，停留数秒后自动收回细条。"""
+    def _start_codex_peek(self, status, text=None, width=None):
+        """以「灵动岛」顶部胶囊提示条提醒：不展开面板，停留数秒后自动收回细条。"""
         if self.expanded or self._is_ui_busy() or getattr(self, "_alert_peek_active", False):
             return
+        w = max(120, int(width or CODEX_PEEK_W))
         first = not self._codex_peek_active
         self._codex_peek_active = True
         self._sliver_docked = False
         self._hover_timer.stop()
         self._collapse_timer.stop()
         self._radius = float(RADIUS_COLLAPSED)
-        self._apply_codex_peek_label(status)
-        target = self._window_rect(CODEX_PEEK_W, self.COLLAPSED_H)
+        self._apply_codex_peek_label(status, text=text, width=w)
+        target = self._window_rect(w, self.COLLAPSED_H)
         cur = self.geometry()
         if first:
             self.anim.stop()
@@ -5099,6 +5329,8 @@ class Island(QWidget):
 
     def _clear_codex_peek(self):
         self._codex_peek_active = False
+        self._codex_peek_text = ""
+        self._codex_peek_w = CODEX_PEEK_W
         timer = getattr(self, "_codex_peek_timer", None)
         if timer is not None:
             timer.stop()
@@ -5110,6 +5342,8 @@ class Island(QWidget):
             return
         self._codex_peek_active = False
         self._codex_peek_timer.stop()
+        self._codex_peek_text = ""
+        self._codex_peek_w = CODEX_PEEK_W
         self.expanded = False
         self.retracted = True
         self.collapse()
@@ -5400,6 +5634,9 @@ class Island(QWidget):
             self.start_visual_alert("每日领取提醒")
             self.play_beep()
             log("remind visual alert started")
+
+        # Codex 预告倒计时（T-10h / T-5h）：每 20 秒检查，按持久化节点只提醒一次
+        self._check_codex_countdowns()
 
         # 到期只改状态文本：原地刷新即可，绝不因定时器销毁行控件或菜单
         if not self._is_ui_busy():

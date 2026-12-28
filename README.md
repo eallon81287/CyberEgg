@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 92 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 114 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -46,7 +46,7 @@
 | **QQ 式贴边灵动岛** | 闲置只露屏幕顶边 6px 细条；悬停约 110ms 或点击展开，移开约 500ms 自动收回；多显示器自适应。 |
 | **提醒不打扰** | 到期或每日定时提醒时，灵动岛从顶边弹出电子屏胶囊显示「每日领取提醒 · 还有 N 项待领取 · 点我展开」，约 15 秒后收回细条（悬停续时）；提示音可三处同步静音；不展开完整面板。 |
 | **打开 / 一键关闭** | 应用行内按钮「打开中 → 关闭 → 关闭中」；先发 `WM_CLOSE` 优雅退出，有可见确认弹窗时绝不强杀。 |
-| **Codex 重置雷达** | 免 Key 公开接口追踪 OpenAI 全员额外重置；新重置以灵动岛金边胶囊提示条 + 细条闪烁 + 托盘气泡 + 提示音提醒，不展开整个面板。 |
+| **Codex 重置雷达** | 免 Key 公开接口追踪 OpenAI 全员额外重置；新重置、定时预告、风声消息都会第一时间弹出灵动岛金边胶囊（含托盘气泡 + 提示音）；有明确时间的预告还会在前 10 小时、前 5 小时各再提醒一次，不展开整个面板。 |
 | **本地 & 可恢复** | 数据全部明文存本机；原子写入 + 自动备份 + 损坏防覆盖保护；无账号、无遥测、不调用平台业务接口。 |
 
 ## 界面预览
@@ -108,7 +108,11 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
   - 灵动岛从 6px 细条滑出金边胶囊提示条「⚡ Codex 全员重置 · 点我查看」，约 9 秒自动收回（鼠标悬停会续时），点它才展开面板；
   - 细条底边青金呼吸闪烁 + 托盘气泡 + 提示音（受静音开关约束）；
   - 面板顶部提醒条点「知道了」或查看详情后消除未读，未确认前细条持续闪烁。
-- **开关**：右键灵动岛 →「Codex 重置雷达」可关闭追踪 / 提醒、立即刷新或查看原推链接。状态独立存于 `codex_tracker.json`，不写入 `data.json`。
+- **消息即时提醒**：预告消息（`scheduled_reset`）和风声消息（`active_watch`）同样在发现的下一轮立即弹出灵动岛胶囊 + 托盘气泡 + 提示音；预告胶囊会直接显示准确重置时间（本机时区），风声胶囊显示「👀 Codex 重置风声 · 点我查看」。首次运行只建消息基线，之后的新消息不会漏报。
+- **预告前 10 小时 / 前 5 小时再提醒**：当预告带有明确重置时间时，会在该时间到来前约 10 小时、前 5 小时分别再弹一次倒计时胶囊（如「⏰ 距 Codex 预告重置约 10 小时 · 点我查看」）；节点持久化在 `codex_tracker.json`，重启或重复轮询不会重复提醒。
+  - 若应用休眠/离线下错过了前 10 小时节点，回到前 5 小时窗口时只补发一条当前有效的 5 小时提醒，不连发旧节点；若新预告发布时已不足 10 小时/5 小时，即时消息本身已告知准确时间，不再同刻重复提醒。
+  - 同一条预告后续改了时间会按新时间重排节点；预告取消、已落地或过期后自动停止倒计时提醒。
+- **开关**：右键灵动岛 →「Codex 重置雷达」可关闭追踪 /「重置消息提醒（即时 + 预告前10/5小时）」、立即刷新或查看原推链接。状态独立存于 `codex_tracker.json`，不写入 `data.json`。
 
 > 详细字段、时间口径与限制见 [docs/USAGE.md](docs/USAGE.md#codex-全员重置雷达)。
 
@@ -138,9 +142,9 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 |---|---|---:|
 | [`tests/test_core_ui.py`](tests/test_core_ui.py) | 存档旧版迁移、一键领取/撤销、右键四态、连击、提醒、托盘与退出、拖入/编辑 | 9 |
 | [`tests/test_smooth.py`](tests/test_smooth.py) | 细条悬停阈值、展开/收起动画、10 次快速打断、防连弹定时器 | 15 |
-| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析与选源、状态机去重、UI 隔离、胶囊提醒、未读确认 | 34 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析与选源、状态机去重、UI 隔离、胶囊提醒、未读确认、预告/风声即时提醒与 10h/5h 倒计时 | 56 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | 目标解析、进程枚举、打开中/关闭/关闭中、超时兜底 | 34 |
-| **合计** | | **92** |
+| **合计** | | **114** |
 
 ## 目录结构
 
@@ -176,7 +180,7 @@ CyberEgg/
 欢迎 Issue、PR 与 Fork 改造：
 
 - **发现问题 / 有新点子**：直接开 [Issue](https://github.com/eallon81287/CyberEgg/issues)，附系统版本与复现步骤（日志请打码个人路径）；
-- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 92 项全部通过；
+- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 114 项全部通过；
 - **安全问题**：请勿公开开 Issue，按 [SECURITY.md](SECURITY.md) 私密报告；
 - **使用细节**：完整交互规则、部署说明与存档字段都在 [docs/USAGE.md](docs/USAGE.md)。
 

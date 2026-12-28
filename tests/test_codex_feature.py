@@ -122,6 +122,165 @@ bank_st["reset_type"] = "banked"; bank_st["usable_until"] = "2026-12-31T08:00:00
 vb = m.build_codex_view(bank_st, None)
 chk("储存重置显示有效期", "有效至" in vb["line1"], vb["line1"])
 
+# 2b) 预告/风声消息解析：保留推文 ID 与观测时间
+raw_msgs = copy.deepcopy(g_real)
+raw_msgs["data"]["scheduled_reset"] = {
+    "scheduled_for": "2026-12-29T21:00:00Z", "reset_type": "full", "status": "pending",
+    "observed_at": "2026-12-28T11:00:00Z", "tweet_id": "1234567890123456789",
+    "tweet_url": "https://x.com/thsottiaux/status/1234567890123456789",
+    "author": "thsottiaux", "text": "Lands by 4pm PST today",
+}
+raw_msgs["data"]["active_watch"] = {
+    "level": "elevated", "reset_type": "full", "expires_at": "2026-12-29T00:00:00Z",
+    "observed_at": "2026-12-28T10:00:00Z", "tweet_id": "1234567890123450000",
+    "tweet_url": "https://x.com/thsottiaux/status/1234567890123450000",
+    "author": "thsottiaux", "text": "Something is being prepared",
+}
+parsed_msgs = m.parse_codex_status("gpt-resets", raw_msgs)
+chk("预告/风声消息解析保留推文ID与观测时间",
+    parsed_msgs["sched_id"] == "1234567890123456789"
+    and parsed_msgs["sched_observed_at"] == "2026-12-28T11:00:00Z"
+    and parsed_msgs["watch_id"] == "1234567890123450000"
+    and parsed_msgs["watch_observed_at"] == "2026-12-28T10:00:00Z",
+    f"sched={parsed_msgs['sched_id']} watch={parsed_msgs['watch_id']}")
+
+# 2c) 预告/风声消息状态机 + T-10h/T-5h
+t0 = datetime.datetime(2026, 12, 28, 0, 0, tzinfo=datetime.timezone.utc)
+def _iso(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+def _sched_msgs(tid, target_dt, status="pending", text="Lands by 4pm PST", observed="2026-12-28T00:00:00Z"):
+    st = copy.deepcopy(gs)
+    st.update({
+        "sched_for": _iso(target_dt) if isinstance(target_dt, datetime.datetime) else target_dt,
+        "sched_id": tid, "sched_url": f"https://x.com/thsottiaux/status/{tid}",
+        "sched_observed_at": observed, "sched_status": status,
+        "sched_type": "full", "sched_text": text,
+    })
+    return st
+def _no_sched_msgs():
+    st = copy.deepcopy(gs)
+    st.update({"sched_for": None, "sched_id": "", "sched_url": "", "sched_observed_at": None,
+               "sched_status": "", "sched_type": "", "sched_text": ""})
+    return st
+def _watch_msgs(tid, text="Something is being prepared", level="elevated"):
+    st = copy.deepcopy(gs)
+    st.update({
+        "watch_level": level, "watch_id": tid,
+        "watch_url": f"https://x.com/thsottiaux/status/{tid}",
+        "watch_observed_at": "2026-12-28T00:00:00Z",
+        "watch_expires_at": "2026-12-28T12:00:00Z", "watch_text": text,
+    })
+    return st
+
+msg_core_path = os.path.join(work, "messages_core.json")
+msgs = m.CodexTrackerCore(msg_core_path)
+st_far = _sched_msgs("1111111111111111111", t0 + datetime.timedelta(hours=20))
+ev = msgs.apply_messages(st_far, now_utc=t0)
+chk("首次见到预告只建基线不即时提醒、20h 外不倒计时",
+    ev["scheduled_new"] is False and ev["countdowns"] == []
+    and msgs.data["sched_key"].startswith("sched:tw:1111111111111111111")
+    and msgs.data["sched_for"] == st_far["sched_for"],
+    f"ev={ev} key={msgs.data['sched_key']}")
+ev10 = msgs.apply_messages(st_far, now_utc=t0 + datetime.timedelta(hours=10))
+chk("预告前10小时触发倒计时(约10小时)",
+    len(ev10["countdowns"]) == 1 and ev10["countdowns"][0]["milestone"] == "10h"
+    and ev10["countdowns"][0]["hours"] == 10,
+    f"ev={ev10}")
+ev10_dup = msgs.apply_messages(st_far, now_utc=t0 + datetime.timedelta(hours=10, minutes=1))
+chk("同一10小时节点不重复提醒", ev10_dup["countdowns"] == [], f"ev={ev10_dup}")
+msgs_reloaded = m.CodexTrackerCore(msg_core_path)
+chk("10小时节点已落盘，重启后不重复",
+    "10h" in msgs_reloaded.data["sched_reminded"]
+    and msgs_reloaded.check_schedule_countdown(now_utc=t0 + datetime.timedelta(hours=10, minutes=2)) == [])
+ev5 = msgs.apply_messages(st_far, now_utc=t0 + datetime.timedelta(hours=15))
+chk("预告前5小时触发倒计时(约5小时)",
+    len(ev5["countdowns"]) == 1 and ev5["countdowns"][0]["milestone"] == "5h"
+    and ev5["countdowns"][0]["hours"] == 5,
+    f"ev={ev5}")
+ev5_dup = msgs.apply_messages(st_far, now_utc=t0 + datetime.timedelta(hours=16))
+chk("5小时节点不重复，已过节点也不补发",
+    ev5_dup["countdowns"] == [] and msgs.data["sched_reminded"] == ["10h", "5h"],
+    f"ev={ev5_dup} reminded={msgs.data['sched_reminded']}")
+
+# 错过 10h 节点（应用休眠/离线）后在 5h 窗口只补发一条当前有效的 5h 提醒
+miss_core_path = os.path.join(work, "messages_miss.json")
+miss_core = m.CodexTrackerCore(miss_core_path)
+miss_core.apply_messages(st_far, now_utc=t0, include_countdown=False)  # 先建基线
+miss_ev = miss_core.check_schedule_countdown(now_utc=t0 + datetime.timedelta(hours=16))
+chk("错过10h节点后只补当前5h窗口的一条提醒",
+    len(miss_ev) == 1 and miss_ev[0]["milestone"] == "5h"
+    and miss_ev[0]["hours"] == 4,
+    f"ev={miss_ev}")
+
+# 首轮没有任何预告/风声，之后第一条预告到达也要即时提醒，且不在到达同刻重复倒计时
+new_core_path = os.path.join(work, "messages_new.json")
+new_core = m.CodexTrackerCore(new_core_path)
+new_core.apply_messages(_no_sched_msgs(), now_utc=t0)
+t1 = t0 + datetime.timedelta(hours=1)
+st_new_msg = _sched_msgs("2222222222222222222", t1 + datetime.timedelta(hours=8))
+ev_new = new_core.apply_messages(st_new_msg, now_utc=t1)
+chk("首轮无消息后新到预告即时提醒；到达时已过10h不叠加倒计时",
+    ev_new["scheduled_new"] is True and ev_new["countdowns"] == []
+    and new_core.data["sched_reminded"] == ["10h"],
+    f"ev={ev_new} reminded={new_core.data['sched_reminded']}")
+ev_new_5 = new_core.apply_messages(st_new_msg, now_utc=t1 + datetime.timedelta(hours=3))
+chk("新预告随后仍会在前5小时提醒",
+    len(ev_new_5["countdowns"]) == 1 and ev_new_5["countdowns"][0]["milestone"] == "5h",
+    f"ev={ev_new_5}")
+# 到达时已进入 5h 内：即时消息已告知准确时间，不再同刻追加 5h 倒计时
+st_late = _sched_msgs("2333333333333333333", t1 + datetime.timedelta(hours=4))
+ev_late = new_core.apply_messages(st_late, now_utc=t1)
+late_later = new_core.apply_messages(st_late, now_utc=t1 + datetime.timedelta(hours=1))
+chk("距重置不足5h的新预告只发即时提醒，不重复倒计时",
+    ev_late["scheduled_new"] is True and ev_late["countdowns"] == []
+    and late_later["countdowns"] == [],
+    f"ev={ev_late} later={late_later}")
+
+# 同一条消息改口改时间：按新时间重排节点
+shift_path = os.path.join(work, "messages_shift.json")
+shift_core = m.CodexTrackerCore(shift_path)
+t2 = t0 + datetime.timedelta(days=1)
+shift_core.apply_messages(_sched_msgs("3333333333333333333", t2 + datetime.timedelta(hours=20)), now_utc=t2)
+st_shifted = _sched_msgs("3333333333333333333", t2 + datetime.timedelta(hours=21))
+ev_shift = shift_core.apply_messages(st_shifted, now_utc=t2 + datetime.timedelta(minutes=30))
+chk("同一条预告改时间后重排倒计时节点",
+    ev_shift["scheduled_new"] is False and ev_shift["countdowns"] == []
+    and shift_core.data["sched_reminded"] == []
+    and shift_core.data["sched_for"] == st_shifted["sched_for"],
+    f"ev={ev_shift} reminded={shift_core.data['sched_reminded']}")
+ev_shift10 = shift_core.apply_messages(st_shifted, now_utc=t2 + datetime.timedelta(hours=11))
+chk("改时间后新的10小时节点会再次提醒",
+    len(ev_shift10["countdowns"]) == 1 and ev_shift10["countdowns"][0]["milestone"] == "10h",
+    f"ev={ev_shift10}")
+
+# 预告取消/落地后清空有效时间，不再在 10h/5h 节点提醒
+cancel_path = os.path.join(work, "messages_cancel.json")
+cancel_core = m.CodexTrackerCore(cancel_path)
+cancel_core.apply_messages(st_far, now_utc=t0, include_countdown=False)
+ev_cancel = cancel_core.apply_messages(_no_sched_msgs(), now_utc=t0 + datetime.timedelta(hours=1))
+chk("预告取消后清空有效时间且不再提醒",
+    ev_cancel["countdowns"] == [] and cancel_core.data["sched_for"] == ""
+    and cancel_core.check_schedule_countdown(now_utc=t0 + datetime.timedelta(hours=10)) == [],
+    f"ev={ev_cancel} sched_for={cancel_core.data['sched_for']!r}")
+
+# 风声消息即时提醒 + 去重 + 落盘
+watch_core_path = os.path.join(work, "messages_watch.json")
+watch_core = m.CodexTrackerCore(watch_core_path)
+w1 = _watch_msgs("4444444444444444444")
+w2 = _watch_msgs("4555555555555555555", text="More hints are coming", level="strong")
+ev_w0 = watch_core.apply_messages(_no_sched_msgs(), now_utc=t0)
+ev_w1 = watch_core.apply_messages(w1, now_utc=t0 + datetime.timedelta(minutes=5))
+ev_w2 = watch_core.apply_messages(w2, now_utc=t0 + datetime.timedelta(minutes=10))
+ev_w2_dup = watch_core.apply_messages(w2, now_utc=t0 + datetime.timedelta(minutes=15))
+chk("首轮后新到风声即时提醒且同一风声不重复",
+    ev_w0["watch_new"] is False and ev_w1["watch_new"] is True
+    and ev_w2["watch_new"] is True and ev_w2_dup["watch_new"] is False,
+    f"w0={ev_w0} w1={ev_w1} w2={ev_w2} dup={ev_w2_dup}")
+watch_reloaded = m.CodexTrackerCore(watch_core_path)
+chk("风声去重键落盘，重启不重复提醒",
+    watch_reloaded.data["watch_key"].endswith("4555555555555555555")
+    and watch_reloaded.apply_messages(w2, now_utc=t0 + datetime.timedelta(minutes=20))["watch_new"] is False)
+
 # 3) Island UI 与数据隔离测试
 data_file = os.path.join(work, "data.json")
 seed = m.default_data()
@@ -278,6 +437,83 @@ finally:
     island.close()
     island.deleteLater()
     app.processEvents()
+
+# 3b) 预告/风声/倒计时灵动岛胶囊 UI
+orig_codex_track = m.CODEX_TRACK_FILE
+m.CODEX_TRACK_FILE = os.path.join(work, "codex_tracker_ui_msgs.json")
+data_file2 = os.path.join(work, "data_msgs.json")
+seed2 = m.default_data()
+seed2["fetch_favicon"] = False
+with open(data_file2, "w", encoding="utf-8") as f:
+    json.dump(seed2, f, ensure_ascii=False, indent=2)
+store2 = m.Store(data_file=data_file2, backup_file=os.path.join(work, "data_msgs.json.bak"))
+island2 = m.Island(store=store2)
+try:
+    island2._on_codex_fetch_done(True, gs, "")
+    chk("消息轮次首轮基线不弹胶囊",
+        island2._codex_peek_active is False and island2._codex_core.data["messages_initialized"] is True)
+    now_u = datetime.datetime.now(datetime.timezone.utc)
+    when_str = (now_u + datetime.timedelta(hours=8)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    st_ui_sched = copy.deepcopy(gs)
+    st_ui_sched.update({
+        "sched_for": when_str, "sched_id": "5555555555555555555",
+        "sched_url": "https://x.com/thsottiaux/status/5555555555555555555",
+        "sched_observed_at": now_u.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sched_status": "pending", "sched_type": "full", "sched_text": "Lands by 4pm PST",
+    })
+    island2._on_codex_fetch_done(True, st_ui_sched, "")
+    sched_txt = island2.collapsed_label.text()
+    chk("新预告到达立即弹出灵动岛胶囊并显示准确本地时间",
+        island2._codex_peek_active is True and island2.expanded is False
+        and island2.width() == m.CODEX_SCHED_PEEK_W + 2 * island2.SHADOW_M
+        and "Codex 预告" in sched_txt and m._fmt_local(when_str) in sched_txt
+        and "点我查看" in sched_txt,
+        f"active={island2._codex_peek_active} w={island2.width()} txt={sched_txt}")
+
+    # 模拟时钟推进到预告前约 5 小时：tick_clock 应弹倒计时胶囊，且同一节点只响一次
+    island2._codex_core.data["sched_for"] = (now_u + datetime.timedelta(hours=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    beeps = {"n": 0}
+    orig_beep = island2.play_beep
+    island2.play_beep = lambda: beeps.__setitem__("n", beeps["n"] + 1)
+    island2.store.data["remind_time"] = (datetime.datetime.now() + datetime.timedelta(hours=2)).strftime("%H:%M")
+    try:
+        island2.tick_clock()
+        txt5 = island2.collapsed_label.text()
+        chk("tick_clock 在预告前5小时弹倒计时胶囊并提醒一次",
+            beeps["n"] == 1 and island2._codex_peek_active is True
+            and "约 5 小时" in txt5 and "点我查看" in txt5
+            and island2.width() == m.CODEX_SCHED_PEEK_W + 2 * island2.SHADOW_M
+            and "5h" in island2._codex_core.data["sched_reminded"],
+            f"beeps={beeps['n']} txt={txt5} reminded={island2._codex_core.data['sched_reminded']}")
+        island2.tick_clock()
+        chk("同一5小时节点再次 tick_clock 不重复提醒", beeps["n"] == 1, f"beeps={beeps['n']}")
+    finally:
+        island2.play_beep = orig_beep
+
+    # 新风声消息：即时弹胶囊（复用当前胶囊，不展开面板）
+    st_ui_watch = copy.deepcopy(gs)
+    st_ui_watch.update({
+        "watch_level": "elevated", "watch_id": "5666666666666666666",
+        "watch_url": "https://x.com/thsottiaux/status/5666666666666666666",
+        "watch_observed_at": now_u.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "watch_expires_at": (now_u + datetime.timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "watch_text": "Something is being prepared",
+    })
+    island2._on_codex_fetch_done(True, st_ui_watch, "")
+    watch_txt = island2.collapsed_label.text()
+    chk("新风声消息即时弹灵动岛胶囊",
+        island2._codex_peek_active is True and "风声" in watch_txt and "点我查看" in watch_txt
+        and island2.width() == m.CODEX_PEEK_W + 2 * island2.SHADOW_M,
+        f"active={island2._codex_peek_active} w={island2.width()} txt={watch_txt}")
+    chk("预告与风声去重键已落盘",
+        m.CodexTrackerCore(m.CODEX_TRACK_FILE).data["sched_key"].endswith("5555555555555555555")
+        and m.CodexTrackerCore(m.CODEX_TRACK_FILE).data["watch_key"].endswith("5666666666666666666"))
+finally:
+    island2.cleanup()
+    island2.close()
+    island2.deleteLater()
+    app.processEvents()
+    m.CODEX_TRACK_FILE = orig_codex_track
 
 # 4) 真实 QNAM 拉取（独立 fetcher，不动上面 UI 的缓存；联网用例默认跳过，设 CYBEREGG_NET_TESTS=1 开启）
 if os.environ.get("CYBEREGG_NET_TESTS") == "1":

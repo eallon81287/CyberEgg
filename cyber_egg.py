@@ -70,6 +70,7 @@ CODEX_SOURCES = (
     {"key": "codex-resets", "url": "https://codex-resets.com/api/v1/status",
      "name": "Codex Resets", "home": "https://codex-resets.com/zh-CN"},
 )
+CODEX_ALIAS_WINDOW_SEC = 45 * 60   # 同一重置跨源别名时间窗：ID 不同但落地时间相近时按同一事件去重
 
 __version__ = "1.0.0"
 SCHEMA_VERSION = 2
@@ -1056,6 +1057,50 @@ def codex_event_key(latest):
     return "at:" + str(latest.get("latest_at") or "")
 
 
+def codex_tweet_dt(status):
+    """由推文 ID（X snowflake）还原真实发布时间；解析不了返回 None。"""
+    if not isinstance(status, dict):
+        return None
+    url = status.get("tweet_url") or ""
+    m = re.search(r"/status(?:es)?/(\d{12,})", str(url))
+    tid = m.group(1) if m else ""
+    if not tid:
+        lid = str(status.get("latest_id") or "")
+        if lid.isdigit() and len(lid) >= 12:
+            tid = lid
+    if not tid:
+        return None
+    try:
+        ms = (int(tid) >> 22) + 1288834974657
+        return datetime.datetime.fromtimestamp(ms / 1000.0, tz=datetime.timezone.utc)
+    except Exception:
+        return None
+
+
+def choose_codex_status(statuses):
+    """一次轮询同时拿到主备源时，选「所引用推文发布时间最新」的来源；同事件优先主源（字段更全）。"""
+    valid = []
+    for idx, s in enumerate(statuses or []):
+        if isinstance(s, dict) and _utc_dt(s.get("latest_at")) is not None:
+            valid.append((idx, s))
+    if not valid:
+        return None
+    if len(valid) == 1:
+        return valid[0][1]
+    with_tweet = [(idx, s, codex_tweet_dt(s)) for idx, s in valid]
+    newest_dt = max((dt for _, _, dt in with_tweet if dt is not None), default=None)
+    if newest_dt is not None:
+        tied = [(idx, s) for idx, s, dt in with_tweet if dt == newest_dt]
+        tied.sort(key=lambda it: it[0])
+        return tied[0][1]
+    # 两源都没有可解析的推文 ID 时退回 latest_at 更新者，同时间主源优先
+    max_latest = max(_utc_dt(s.get("latest_at")) for _, s in valid)
+    for _, s in valid:
+        if _utc_dt(s.get("latest_at")) == max_latest:
+            return s
+    return valid[0][1]
+
+
 def _safe_float(v, default=0.0):
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         return float(v)
@@ -1320,7 +1365,21 @@ class CodexTrackerCore:
             self.data["seen_key"] = key
             self.data["seen_at"] = status.get("latest_at") or ""
         elif key != seen_key:
-            if seen_dt is None or latest_dt >= seen_dt - datetime.timedelta(minutes=45):
+            near_seen = (seen_dt is not None and
+                         abs((latest_dt - seen_dt).total_seconds()) <= CODEX_ALIAS_WINDOW_SEC)
+            if near_seen:
+                # 同一重置在不同来源可能挂不同推文或落地占位 ID：时间窗内视为同一事件，不重复提醒。
+                # 若新来源指向更新的推文（如主源占位还挂着旧推文），静默升级缓存与已读键，不响铃不弹窗。
+                cache_tweet = codex_tweet_dt(self.data.get("cache") or {})
+                new_tweet = codex_tweet_dt(status)
+                if new_tweet is not None and (cache_tweet is None or new_tweet > cache_tweet):
+                    self.data["seen_key"] = key
+                    self.data["seen_at"] = status.get("latest_at") or ""
+                    self.data["cache"] = copy.deepcopy(status)
+                self.data["last_ok_at"] = datetime.datetime.now().isoformat(timespec="seconds")
+                self._save()
+                return False, True
+            if latest_dt >= seen_dt - datetime.timedelta(seconds=CODEX_ALIAS_WINDOW_SEC):
                 is_new = True
                 self.data["seen_key"] = key
                 self.data["seen_at"] = status.get("latest_at") or ""
@@ -1334,37 +1393,41 @@ class CodexTrackerCore:
 
 
 class CodexStatusFetcher(QObject):
-    """基于 QNetworkAccessManager 的非阻塞拉取：主源失败自动切备用源，严格单请求在飞。"""
+    """基于 QNetworkAccessManager 的非阻塞拉取：每轮并行核对主备两源，汇总后只回传一个最优结果。"""
 
     done = pyqtSignal(bool, object, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.nam = QNetworkAccessManager(self)
-        self._reply = None
-        self._buf = bytearray()
-        self._queue = []
+        self._replies = {}        # QNetworkReply -> bytearray 响应缓冲
+        self._pending = 0
+        self._results = []
         self._last_err = ""
         self._stopped = False
 
     @property
     def busy(self):
-        return self._reply is not None or bool(self._queue)
+        return self._pending > 0
 
     def start(self):
         if self._stopped or self.busy:
             return False
-        self._queue = list(CODEX_SOURCES)
+        self._results = []
         self._last_err = ""
-        self._try_next()
+        sources = list(CODEX_SOURCES)
+        self._pending = len(sources)
+        for src in sources:
+            self._launch(src)
         return True
 
     def abort_all(self):
         self._stopped = True
-        self._queue = []
-        r = self._reply
-        self._reply = None
-        if r is not None:
+        self._pending = 0
+        self._results = []
+        replies = list(self._replies.keys())
+        self._replies.clear()
+        for r in replies:
             try:
                 r.abort()
                 r.deleteLater()
@@ -1372,17 +1435,36 @@ class CodexStatusFetcher(QObject):
                 pass
 
     def _abort_if_stuck(self, reply):
-        if reply is self._reply and not reply.isFinished():
+        if reply in self._replies and not reply.isFinished():
             log("codex request watchdog abort", logging.WARNING)
             reply.abort()
 
-    def _try_next(self):
+    def _complete_one(self, status, err):
+        if status is not None:
+            self._results.append(status)
+        if err:
+            self._last_err = err
+            log(f"codex fetch source failed: {err}", logging.WARNING)
+        if self._pending > 0:
+            self._pending -= 1
+        if self._pending == 0:
+            self._emit_result()
+
+    def _emit_result(self):
         if self._stopped:
             return
-        if not self._queue:
-            self.done.emit(False, None, self._last_err or "网络请求失败")
+        results = self._results
+        self._results = []
+        if results:
+            best = choose_codex_status(results)
+            if best is not None:
+                self.done.emit(True, best, "")
+                return
+        self.done.emit(False, None, self._last_err or "网络请求失败")
+
+    def _launch(self, src):
+        if self._stopped:
             return
-        src = self._queue.pop(0)
         req = QNetworkRequest(QUrl(src["url"]))
         req.setHeader(QNetworkRequest.KnownHeaders.UserAgentHeader, "CyberEgg-CodexTracker/1.0")
         req.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
@@ -1391,58 +1473,58 @@ class CodexStatusFetcher(QObject):
         try:
             reply = self.nam.get(req)
         except Exception as e:
-            self._last_err = f"启动请求失败：{e}"
-            self._try_next()
+            self._complete_one(None, f"{src['name']} 启动请求失败：{e}")
             return
-        self._reply = reply
-        self._buf = bytearray()
+        buf = bytearray()
+        self._replies[reply] = buf
 
         @safe_slot
-        def on_ready_read():
-            while reply.bytesAvailable() > 0:
-                raw_chunk = reply.read(65536)
+        def on_ready_read(r=reply, b=buf):
+            if r not in self._replies:
+                return
+            while r.bytesAvailable() > 0:
+                raw_chunk = r.read(65536)
                 if not raw_chunk:
                     break
                 chunk = bytes(raw_chunk)
                 if not chunk:
                     break
-                self._buf.extend(chunk)
-                if len(self._buf) > CODEX_MAX_BYTES:
-                    reply.abort()
+                b.extend(chunk)
+                if len(b) > CODEX_MAX_BYTES:
+                    r.abort()
                     break
 
         @safe_slot
-        def on_finished():
-            self._on_finished(reply, src)
+        def on_finished(r=reply, s=src, b=buf):
+            self._on_finished(r, s, b)
 
         reply.readyRead.connect(on_ready_read)
         reply.finished.connect(on_finished)
         QTimer.singleShot(CODEX_FETCH_TIMEOUT_MS + 8000, lambda r=reply: self._abort_if_stuck(r))
 
-    def _on_finished(self, reply, src):
-        if reply is not self._reply:
+    def _on_finished(self, reply, src, buf):
+        stored = self._replies.pop(reply, None)
+        if stored is None or self._stopped:
             try:
                 reply.deleteLater()
             except Exception:
                 pass
             return
-        self._reply = None
         try:
             err = reply.error()
             err_text = reply.errorString()
             status = reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute)
-            if len(self._buf) <= CODEX_MAX_BYTES:
-                remaining = max(0, CODEX_MAX_BYTES + 1 - len(self._buf))
+            if len(buf) <= CODEX_MAX_BYTES:
+                remaining = max(0, CODEX_MAX_BYTES + 1 - len(buf))
                 tail = reply.read(remaining)
                 if tail:
-                    self._buf.extend(bytes(tail))
+                    buf.extend(bytes(tail))
         except Exception as e:
             err = QNetworkReply.NetworkError.UnknownNetworkError
             err_text = str(e)
             status = None
             log_exception("codex reply read tail")
-        body = bytes(self._buf)
-        self._buf = bytearray()
+        body = bytes(buf)
         try:
             reply.deleteLater()
         except Exception:
@@ -1453,21 +1535,18 @@ class CodexStatusFetcher(QObject):
             try:
                 raw = json.loads(body.decode("utf-8"))
                 parsed = parse_codex_status(src["key"], raw)
-                self._queue = []
-                self.done.emit(True, parsed, "")
+                self._complete_one(parsed, "")
                 return
             except Exception as e:
-                self._last_err = f"{src['name']} 数据格式异常：{e}"
-                log(self._last_err, logging.WARNING)
+                self._complete_one(None, f"{src['name']} 数据格式异常：{e}")
+                return
+        if status == 429:
+            msg = f"{src['name']} 限流（HTTP 429）"
+        elif status is not None and int(status) >= 400:
+            msg = f"{src['name']} 服务异常（HTTP {int(status)}）"
         else:
-            if status == 429:
-                self._last_err = f"{src['name']} 限流（HTTP 429）"
-            elif status is not None and int(status) >= 400:
-                self._last_err = f"{src['name']} 服务异常（HTTP {int(status)}）"
-            else:
-                self._last_err = f"{src['name']} 连接失败（{err_text or '网络超时'}）"
-            log(f"codex fetch fallback: {self._last_err}", logging.WARNING)
-        self._try_next()
+            msg = f"{src['name']} 连接失败（{err_text or '网络超时'}）"
+        self._complete_one(None, msg)
 
 
 # ---------------- 图标缓存与异步 favicon ----------------

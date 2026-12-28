@@ -99,8 +99,8 @@ The app also uses a Windows named mutex for single-instance protection: launchin
 ## Codex Global Reset Radar
 
 - Tracks **OpenAI's extra quota resets for all Codex users** (regular full resets, banked resets, partial resets) along with scheduled forecasts, official chatter, historical average intervals, and a 7-day reference probability.
-- Data comes from keyless public JSON APIs: primary [GPT Resets](https://gpt-resets.com/) (CC BY 4.0), falling back to [Codex Resets](https://codex-resets.com/) when unreachable (deduplicated by tweet ID so source switches never double-alert).
-- Polls asynchronously every 5 minutes by default (no animation jank); the panel's "刷新" button syncs manually (20s cooldown).
+- Data comes from keyless public JSON APIs: every poll checks both [GPT Resets](https://gpt-resets.com/api/v1/status) (CC BY 4.0, richer fields) and [Codex Resets](https://codex-resets.com/api/v1/status), preferring the source whose linked tweet is newer; deduplicated by tweet ID plus a 45-minute time window so different IDs for the same reset (e.g. a stale placeholder pointing at an old tweet) never double-alert.
+- Polls both endpoints asynchronously in parallel every 5 minutes by default (no animation jank); the panel's "刷新" button syncs manually (20s cooldown).
 - **The first launch records only the latest reset as baseline** and will not alert on old resets; when a new reset appears:
   - A top capsule slides down from the 6px sliver (about 9 seconds, mouse hover extends it, never expands the whole panel): gold border + "⚡ Codex 全员重置 · 点我查看"; clicking it expands the panel;
   - Meanwhile the sliver's bottom line breathes between cyan and gold, with one tray balloon and one sound (subject to the mute switch);

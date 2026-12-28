@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 90 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 92 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -104,7 +104,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
 
 Tracks **OpenAI's extra quota resets for all Codex users** (full resets, banked resets, partial resets) and shows historical average intervals plus a 7-day reference probability.
 
-- **Sources**: primary [GPT Resets](https://gpt-resets.com/) (CC BY 4.0), automatically falling back to [Codex Resets](https://codex-resets.com/); both are keyless, deduplicated by tweet ID so switching sources never double-alerts.
+- **Sources**: every poll checks both [GPT Resets](https://gpt-resets.com/) (CC BY 4.0, richer fields) and [Codex Resets](https://codex-resets.com/) in parallel, preferring the source whose linked tweet is newer so one stale site cannot delay or hide a reset; both are keyless, deduplicated by tweet ID plus a 45-minute alias window so source switches never double-alert.
 - **Polling**: background async fetch every 5 minutes without blocking animations; the panel's "Refresh" button syncs manually (20s cooldown).
 - **The first launch only records a baseline**, so old resets never trigger alerts. When a new reset is detected:
   - A gold-bordered capsule slides out from the 6px sliver — "⚡ Codex 全员重置 · 点我查看" — for about 9 seconds (hovering extends it, clicking it expands the panel);
@@ -140,9 +140,9 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 |---|---|---:|
 | [`tests/test_core_ui.py`](tests/test_core_ui.py) | Legacy save migration, claim/undo, right-click states, streaks, reminders, tray & exit, drop/edit | 9 |
 | [`tests/test_smooth.py`](tests/test_smooth.py) | Sliver hover threshold, expand/collapse animation, 10 rapid interrupts, timer reuse | 15 |
-| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing, state machine, UI isolation, capsule alert, unread confirmation | 32 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing & source selection, state-machine dedup, UI isolation, capsule alert, unread confirmation | 34 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | Target resolution, process enumeration, Opening/Close/Closing, timeout fallback | 34 |
-| **Total** | | **90** |
+| **Total** | | **92** |
 
 ## Project Structure
 
@@ -178,7 +178,7 @@ CyberEgg/
 Issues, PRs, and forks are welcome:
 
 - **Bugs / ideas**: open an [Issue](https://github.com/eallon81287/CyberEgg/issues) with your OS version and reproduction steps (redact personal paths in logs);
-- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 90 cases pass;
+- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 92 cases pass;
 - **Security issues**: do not open a public issue — report privately as described in [SECURITY.md](SECURITY.md);
 - **Usage details**: see [docs/USAGE.en.md](docs/USAGE.en.md) for complete interaction rules, deployment notes, and storage schema.
 
@@ -190,8 +190,8 @@ Released under the [MIT License](LICENSE), Copyright (c) 2026 Eallon Yang. `logo
 
 ## Acknowledgements & Data Sources
 
-- **GPT Resets** (<https://gpt-resets.com/>, API `https://gpt-resets.com/api/v1/status`): primary data source for the Codex Reset Radar. Its public data is licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); this app only displays reset events, stats, and forecast fields returned by the API, without altering their meaning, and formats timestamps/labels locally.
-- **Codex Resets** (<https://codex-resets.com/>, API `https://codex-resets.com/api/v1/status`): fallback source when the primary is unreachable.
+- **GPT Resets** (<https://gpt-resets.com/>, API `https://gpt-resets.com/api/v1/status`): primary data source for the Codex Reset Radar (richer fields). Its public data is licensed under [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/); this app only displays reset events, stats, and forecast fields returned by the API, without altering their meaning, and formats timestamps/labels locally.
+- **Codex Resets** (<https://codex-resets.com/>, API `https://codex-resets.com/api/v1/status`): second data source, checked in parallel on every poll; preferred when its linked tweet is newer than the primary's or when the primary is unreachable.
 - Thanks to everyone who reports issues or suggests improvements via Issues / PRs.
 
 ## Disclaimer

@@ -49,8 +49,18 @@ c_real = {
 }
 gs = m.parse_codex_status("gpt-resets", g_real)
 cs = m.parse_codex_status("codex-resets", c_real)
+g_placeholder = copy.deepcopy(g_real)
+g_placeholder["data"]["latest_reset"]["id"] = "landed-codex-20261226T000500Z"
+g_placeholder["data"]["latest_reset"]["announced_at"] = "2026-12-26T00:05:00Z"
+g_placeholder["data"]["latest_reset"]["source"]["url"] = "https://x.com/thsottiaux/status/2130000000000000000"
+gs_ph = m.parse_codex_status("gpt-resets", g_placeholder)
 chk("主备源解析字段正确", gs["forecast_claim"] > 0.77 and gs["total"] == 83 and cs["reset_type"] == "regular")
 chk("主备源同一重置 event_key 一致", gs["event_key"] == cs["event_key"] == "tw:2134413765903069224", f"{gs['event_key']} vs {cs['event_key']}")
+chk("主源挂旧推文占位时优先选推文更新的来源",
+    m.codex_tweet_dt(gs) == m.codex_tweet_dt(cs) and m.codex_tweet_dt(gs_ph) < m.codex_tweet_dt(cs)
+    and m.choose_codex_status([gs, cs])["provider"] == "gpt-resets"
+    and m.choose_codex_status([gs_ph, cs])["provider"] == "codex-resets",
+    f"gs_tweet={m.codex_tweet_dt(gs)} ph_tweet={m.codex_tweet_dt(gs_ph)} chosen={m.choose_codex_status([gs_ph, cs])['provider']}")
 chk("t.co 链接清洗", "t.co" not in cs["text"] and cs["text"].startswith("Back to 100%"))
 
 for bad in (None, {}, {"data": []}, {"data": {"latest_reset": {"announced_at": "bad"}}}):
@@ -69,6 +79,15 @@ chk("首次启动只建基线不报警", is_new is False and acc is True and cor
 # 切备用源（21分钟差）不报警
 is_new2, acc2 = core.apply_status(cs)
 chk("切备用源同事件不误报", is_new2 is False and core.data["unread"] is False)
+# 不同来源用不同推文/落地占位 ID，但落地时间在 45 分钟窗内：同一重置不重复提醒、不覆盖最新缓存
+alias_near = copy.deepcopy(cs)
+alias_near["event_key"] = "tw:2130000000000000000"
+alias_near["latest_at"] = "2026-12-19T22:05:00Z"
+is_new_alias, acc_alias = core.apply_status(alias_near)
+chk("不同源不同 ID 但同一时间窗不重复提醒",
+    is_new_alias is False and acc_alias is True and core.data["unread"] is False
+    and core.data["cache"]["event_key"] == cs["event_key"],
+    f"new={is_new_alias} acc={acc_alias} cache={core.data['cache']['event_key']}")
 # 新重置（新推文 ID + 时间更晚）
 g_new = copy.deepcopy(g_real)
 g_new["data"]["latest_reset"]["id"] = "9999999999999999999"
@@ -213,6 +232,7 @@ try:
     # 已展开时来新重置：只出 toast + 提醒条，不再弹胶囊
     g_live_new2 = copy.deepcopy(g_live_new)
     g_live_new2["data"]["latest_reset"]["id"] = "6666666666666666666"
+    g_live_new2["data"]["latest_reset"]["announced_at"] = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
     g_live_new2["data"]["latest_reset"]["source"]["url"] = "https://x.com/thsottiaux/status/6666666666666666666"
     st_new_live2 = m.parse_codex_status("gpt-resets", g_live_new2)
     island._on_codex_fetch_done(True, st_new_live2, "")

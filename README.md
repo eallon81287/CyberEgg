@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 90 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 92 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -102,7 +102,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\deploy.ps1
 
 追踪 **OpenAI 面向全体用户额外重置 Codex 额度** 的活动（满血重置 / 储存重置 / 部分重置），并展示追踪站统计的历史平均间隔与 7 天参考概率。
 
-- **数据源**：主源 [GPT Resets](https://gpt-resets.com/)（CC BY 4.0），不可达时自动切换备用源 [Codex Resets](https://codex-resets.com/)；均免 Key、按推文 ID 去重防误报。
+- **数据源**：每轮同时核对 [GPT Resets](https://gpt-resets.com/)（CC BY 4.0，字段更全）与 [Codex Resets](https://codex-resets.com/)；优先采用所引用推文发布时间更新的来源，避免单站未更新导致漏报或延迟。均免 Key，同一重置按推文 ID + 45 分钟时间窗去重，切源不重复提醒。
 - **轮询**：默认每 5 分钟后台异步拉取，不阻塞界面动画；面板「刷新」可手动同步（20 秒防连点冷却）。
 - **首次启动只建基线**，不拿旧重置发提醒；检测到新重置时：
   - 灵动岛从 6px 细条滑出金边胶囊提示条「⚡ Codex 全员重置 · 点我查看」，约 9 秒自动收回（鼠标悬停会续时），点它才展开面板；
@@ -138,9 +138,9 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 |---|---|---:|
 | [`tests/test_core_ui.py`](tests/test_core_ui.py) | 存档旧版迁移、一键领取/撤销、右键四态、连击、提醒、托盘与退出、拖入/编辑 | 9 |
 | [`tests/test_smooth.py`](tests/test_smooth.py) | 细条悬停阈值、展开/收起动画、10 次快速打断、防连弹定时器 | 15 |
-| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析、状态机、UI 隔离、胶囊提醒、未读确认 | 32 |
+| [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析与选源、状态机去重、UI 隔离、胶囊提醒、未读确认 | 34 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | 目标解析、进程枚举、打开中/关闭/关闭中、超时兜底 | 34 |
-| **合计** | | **90** |
+| **合计** | | **92** |
 
 ## 目录结构
 
@@ -176,7 +176,7 @@ CyberEgg/
 欢迎 Issue、PR 与 Fork 改造：
 
 - **发现问题 / 有新点子**：直接开 [Issue](https://github.com/eallon81287/CyberEgg/issues)，附系统版本与复现步骤（日志请打码个人路径）；
-- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 90 项全部通过；
+- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 92 项全部通过；
 - **安全问题**：请勿公开开 Issue，按 [SECURITY.md](SECURITY.md) 私密报告；
 - **使用细节**：完整交互规则、部署说明与存档字段都在 [docs/USAGE.md](docs/USAGE.md)。
 
@@ -188,8 +188,8 @@ CyberEgg/
 
 ## 致谢与数据来源
 
-- **GPT Resets**（<https://gpt-resets.com/>，接口 `https://gpt-resets.com/api/v1/status`）：Codex 全员重置雷达的主数据源。其公开数据采用 [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) 许可；本程序仅展示其接口返回的重置事件、统计与预测字段，未修改原始数据含义，界面显示时做了本地时间与中文字段格式化。
-- **Codex Resets**（<https://codex-resets.com/>，接口 `https://codex-resets.com/api/v1/status`）：主源不可达时的备用数据源。
+- **GPT Resets**（<https://gpt-resets.com/>，接口 `https://gpt-resets.com/api/v1/status`）：Codex 全员重置雷达的主数据源（字段更全）。其公开数据采用 [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) 许可；本程序仅展示其接口返回的重置事件、统计与预测字段，未修改原始数据含义，界面显示时做了本地时间与中文字段格式化。
+- **Codex Resets**（<https://codex-resets.com/>，接口 `https://codex-resets.com/api/v1/status`）：第二数据源，每轮与主源同时核对；当主源引用的推文较旧或暂不可达时优先采用其更新的事件。
 - 感谢所有在 Issue / PR 中反馈问题与改进建议的贡献者。
 
 ## 免责声明

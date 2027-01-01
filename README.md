@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 114 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 129 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -47,6 +47,7 @@
 | **提醒不打扰** | 到期或每日定时提醒时，灵动岛从顶边弹出电子屏胶囊显示「每日领取提醒 · 还有 N 项待领取 · 点我展开」，约 15 秒后收回细条（悬停续时）；提示音可三处同步静音；不展开完整面板。 |
 | **打开 / 一键关闭** | 应用行内按钮「打开中 → 关闭 → 关闭中」；先发 `WM_CLOSE` 优雅退出，有可见确认弹窗时绝不强杀。 |
 | **Codex 重置雷达** | 免 Key 公开接口追踪 OpenAI 全员额外重置；新重置、定时预告、风声消息都会第一时间弹出灵动岛金边胶囊（含托盘气泡 + 提示音）；有明确时间的预告还会在前 10 小时、前 5 小时各再提醒一次，不展开整个面板。 |
+| **外部通知桥（可选）** | 复制 `bridge.example.json` 为 `bridge.json` 并用 `"enabled": true` 开启：每 3 秒只读轮询工作台 `http://127.0.0.1:8765/api/status`，新任务或待验收状态变化弹出灵动岛胶囊；首次只建基线不刷屏，不改工作台任何数据、不写死本机路径。 |
 | **本地 & 可恢复** | 数据全部明文存本机；原子写入 + 自动备份 + 损坏防覆盖保护；无账号、无遥测、不调用平台业务接口。 |
 
 ## 界面预览
@@ -144,13 +145,16 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 | [`tests/test_smooth.py`](tests/test_smooth.py) | 细条悬停阈值、展开/收起动画、10 次快速打断、防连弹定时器 | 15 |
 | [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | 主备源解析与选源、状态机去重、UI 隔离、胶囊提醒、未读确认、预告/风声即时提醒与 10h/5h 倒计时 | 56 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | 目标解析、进程枚举、打开中/关闭/关闭中、超时兜底 | 34 |
-| **合计** | | **114** |
+| [`tests/test_workbench_bridge.py`](tests/test_workbench_bridge.py) | 外部通知桥配置、任务快照差异、事件合并、基线与持久化去重 | 15 |
+| **合计** | | **129** |
 
 ## 目录结构
 
 ```text
 CyberEgg/
 ├── cyber_egg.py          # 主程序（单文件，可直接运行）
+├── workbench_bridge.py   # 可选外部通知桥（任务工作台 HTTP API 适配器）
+├── bridge.example.json   # 外部通知桥配置示例（复制为 bridge.json 并开启）
 ├── deploy.ps1            # 开机自启 / 重启部署脚本（纯 ASCII）
 ├── set_icon.ps1          # 刷新桌面快捷方式图标
 ├── requirements.txt      # Python 依赖
@@ -180,7 +184,7 @@ CyberEgg/
 欢迎 Issue、PR 与 Fork 改造：
 
 - **发现问题 / 有新点子**：直接开 [Issue](https://github.com/eallon81287/CyberEgg/issues)，附系统版本与复现步骤（日志请打码个人路径）；
-- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 114 项全部通过；
+- **提交代码**：请先读 [CONTRIBUTING.md](CONTRIBUTING.md)，完成后跑一遍 `python tests/run_all.py`，确认 129 项全部通过；
 - **安全问题**：请勿公开开 Issue，按 [SECURITY.md](SECURITY.md) 私密报告；
 - **使用细节**：完整交互规则、部署说明与存档字段都在 [docs/USAGE.md](docs/USAGE.md)。
 

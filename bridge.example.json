@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "workbench": {
+    "url": "http://127.0.0.1:8765/api/status",
+    "interval_sec": 3,
+    "states": ["inbox", "doing", "review"],
+    "announce_baseline": false
+  }
+}

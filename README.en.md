@@ -10,7 +10,7 @@
   <img alt="license: MIT" src="docs/badges/license.svg">
   <img alt="python: 3.10+" src="docs/badges/python.svg">
   <img alt="platform: Windows 10 / 11" src="docs/badges/platform.svg">
-  <img alt="tests: 114 passed" src="docs/badges/tests.svg">
+  <img alt="tests: 129 passed" src="docs/badges/tests.svg">
   <img alt="PRs: welcome" src="docs/badges/prs.svg">
 </p>
 
@@ -49,6 +49,7 @@ It is not tied to any platform and never claims anything on your behalf — ever
 | **Non-intrusive reminders** | On expiry or the daily reminder time, a Dynamic Island LED-style capsule pops out with "每日领取提醒 · 还有 N 项待领取 · 点我展开", then retracts to the sliver after ~15s (hover extends); sound can be muted from three synced points; the full panel is never forced open. |
 | **Open / one-click close** | Inline button cycles "Opening → Close → Closing"; sends `WM_CLOSE` first and never force-kills when a visible confirmation dialog exists. |
 | **Codex Reset Radar** | Keyless public APIs track OpenAI's global Codex quota resets; new resets, scheduled announcements, and watch chatter each pop a gold-bordered island capsule immediately (plus tray balloon + sound). Scheduled resets with an exact time also get T-10h and T-5h countdown capsules — never expanding the full panel. |
+| **External notification bridge (optional)** | Copy `bridge.example.json` to `bridge.json` and set `"enabled": true`: every 3s it read-only polls the workbench at `http://127.0.0.1:8765/api/status` and pops the island capsule on new tasks or review-ready changes; first run only builds a baseline, never edits workbench data, and has no hardcoded local paths. |
 | **Local & recoverable** | Plain-text local storage with atomic writes, automatic backup, and corruption protection; no account, no telemetry, no platform APIs. |
 
 ## Screenshots
@@ -146,13 +147,16 @@ $env:CYBEREGG_NET_TESTS="1"; python tests/run_all.py
 | [`tests/test_smooth.py`](tests/test_smooth.py) | Sliver hover threshold, expand/collapse animation, 10 rapid interrupts, timer reuse | 15 |
 | [`tests/test_codex_feature.py`](tests/test_codex_feature.py) | Primary/backup parsing & source selection, state-machine dedup, UI isolation, capsule alert, unread confirmation, instant schedule/watch alerts, T-10h/T-5h countdowns | 56 |
 | [`tests/test_open_close.py`](tests/test_open_close.py) | Target resolution, process enumeration, Opening/Close/Closing, timeout fallback | 34 |
-| **Total** | | **114** |
+| [`tests/test_workbench_bridge.py`](tests/test_workbench_bridge.py) | External bridge config, task snapshot diff, event batching, baseline & persisted dedup | 15 |
+| **Total** | | **129** |
 
 ## Project Structure
 
 ```text
 CyberEgg/
 ├── cyber_egg.py          # Main app (single file, runnable directly)
+├── workbench_bridge.py   # Optional external notification bridge (workbench HTTP API adapter)
+├── bridge.example.json   # External bridge config example (copy to bridge.json and enable)
 ├── deploy.ps1            # Autostart / restart deployment script (pure ASCII)
 ├── set_icon.ps1          # Refresh desktop shortcut icon
 ├── requirements.txt      # Python dependencies
@@ -182,7 +186,7 @@ CyberEgg/
 Issues, PRs, and forks are welcome:
 
 - **Bugs / ideas**: open an [Issue](https://github.com/eallon81287/CyberEgg/issues) with your OS version and reproduction steps (redact personal paths in logs);
-- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 114 cases pass;
+- **Code changes**: read [CONTRIBUTING.md](CONTRIBUTING.md) first, then run `python tests/run_all.py` and make sure all 129 cases pass;
 - **Security issues**: do not open a public issue — report privately as described in [SECURITY.md](SECURITY.md);
 - **Usage details**: see [docs/USAGE.en.md](docs/USAGE.en.md) for complete interaction rules, deployment notes, and storage schema.
 

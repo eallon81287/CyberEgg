@@ -45,6 +45,11 @@ from PyQt6.QtWidgets import (
     QGraphicsOpacityEffect, QGridLayout,
 )
 
+try:
+    import workbench_bridge as wb_bridge_mod
+except Exception:
+    wb_bridge_mod = None
+
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_FILE = os.path.join(APP_DIR, "data.json")
 BACKUP_FILE = os.path.join(APP_DIR, "data.json.bak")
@@ -53,7 +58,10 @@ FAULT_LOG_FILE = os.path.join(APP_DIR, "cyber_egg_fault.log")
 ICON_DIR = os.path.join(APP_DIR, "icons")
 FAVICON_FAIL_FILE = os.path.join(ICON_DIR, "_favicon_failures.json")
 CODEX_TRACK_FILE = os.path.join(APP_DIR, "codex_tracker.json")
+BRIDGE_CONFIG_FILE = os.path.join(APP_DIR, "bridge.json")
+WORKBENCH_STATE_FILE = os.path.join(APP_DIR, "workbench_state.json")
 OPEN_SESSION_FILE = os.path.join(APP_DIR, "open_sessions.json")
+EXTERNAL_PEEK_W = 460             # 外部通知（如任务工作台）胶囊宽度
 OPEN_STATE_POLL_MS = 2500          # 已打开应用的存活轮询间隔（决定按钮显示打开/关闭）
 OPEN_STATE_CLOSING_POLL_MS = 400   # 关闭中加快轮询
 OPEN_CLOSE_GRACE_SEC = 3.0         # 先优雅 WM_CLOSE，超时且无可见窗口才强制结束
@@ -3288,6 +3296,15 @@ class Island(QWidget):
         self._sync_codex_card()
         QTimer.singleShot(CODEX_INITIAL_DELAY_MS, self._codex_initial_fetch)
 
+        # 外部通知桥（可选）：目前内置「任务工作台 HTTP API」适配器，由 bridge.json 开启；
+        # 只在正式数据文件实例上启用，离屏/临时数据测试不会访问外部服务，也不影响开源默认行为。
+        self._wb_bridge = None
+        self._external_pending = []
+        self._external_retry_timer = QTimer(self)
+        self._external_retry_timer.setInterval(1500)
+        self._external_retry_timer.timeout.connect(self._flush_external_alerts)
+        self._init_workbench_bridge()
+
         # 应用「打开/关闭」状态：只记录经本按钮打开且仍在运行的应用（独立 open_sessions.json，不动 data.json）
         self._open_apps = self._load_open_sessions()
         self._opening_eggs = {}  # 网址/脚本类「打开中」短暂提示到期时间（monotonic）
@@ -4267,10 +4284,16 @@ class Island(QWidget):
         if self._cleaned_up:
             return
         self._cleaned_up = True
+        bridge = getattr(self, "_wb_bridge", None)
+        if bridge is not None:
+            try:
+                bridge.stop()
+            except Exception:
+                pass
         for name in ("anim", "radius_anim", "_pulse_anim", "_panel_op_anim", "_panel_pos_anim",
                      "pulse_timer", "clock_timer", "alert_timer", "_alert_glow_timer", "_alert_peek_timer",
                      "_toast_timer", "_undo_timer", "_screen_debounce", "_codex_poll_timer", "_codex_blink_timer",
-                     "_codex_peek_timer", "_open_state_timer"):
+                     "_codex_peek_timer", "_open_state_timer", "_external_retry_timer"):
             obj = getattr(self, name, None)
             if obj is not None:
                 try:
@@ -5125,6 +5148,66 @@ class Island(QWidget):
         except Exception:
             log_exception("tick open state")
 
+    # ---------- 外部通知桥（任务工作台等可选接入，独立于 Codex/蛋逻辑） ----------
+    def _init_workbench_bridge(self):
+        if wb_bridge_mod is None:
+            return
+        try:
+            if os.path.abspath(self.store.data_file) != os.path.abspath(DATA_FILE):
+                return  # 临时/测试数据实例不连外部服务
+            cfg = wb_bridge_mod.load_bridge_config(BRIDGE_CONFIG_FILE)
+            if not cfg.get("enabled"):
+                return
+            self._wb_bridge = wb_bridge_mod.WorkbenchBridge(cfg, WORKBENCH_STATE_FILE, self)
+            self._wb_bridge.events_ready.connect(self._on_workbench_events)
+            self._wb_bridge.status.connect(self._on_workbench_status)
+            self._wb_bridge.start()
+            wb = cfg.get("workbench") or {}
+            log(f"workbench bridge started url={wb.get('url')} interval={wb.get('interval_sec')}s states={wb.get('states')}")
+        except Exception:
+            self._wb_bridge = None
+            log_exception("init workbench bridge")
+
+    def _on_workbench_status(self, ok, msg):
+        if ok:
+            log(f"workbench bridge ok {msg}")
+        else:
+            log(f"workbench bridge unavailable: {msg}", logging.WARNING)
+
+    def _on_workbench_events(self, events):
+        if not isinstance(events, list) or not events:
+            return
+        log(f"workbench events detected: {len(events)}")
+        for evt in events:
+            if isinstance(evt, dict):
+                self._external_pending.append(evt)
+        self._flush_external_alerts()
+
+    def _flush_external_alerts(self):
+        """把外部桥事件排队显示为现有灵动岛胶囊；不打断展开面板/其他胶囊，等空闲后再弹。"""
+        if self._cleaned_up or not self._external_pending:
+            self._external_retry_timer.stop()
+            return
+        if (self.expanded or self._is_ui_busy()
+                or getattr(self, "_alert_peek_active", False)
+                or getattr(self, "_codex_peek_active", False)):
+            if not self._external_retry_timer.isActive():
+                self._external_retry_timer.start()
+            return
+        evt = self._external_pending.pop(0)
+        text = str(evt.get("capsule_text") or "📋 有新提醒 · 点我查看")
+        width = max(120, min(600, _safe_int(evt.get("capsule_width"), EXTERNAL_PEEK_W)))
+        self._notify_island_capsule(
+            {}, text, width,
+            str(evt.get("tray_title") or "CyberEgg 提醒"),
+            str(evt.get("tray_body") or text),
+            str(evt.get("toast_text") or text),
+            "external-" + str(evt.get("source") or "bridge"))
+        if self._external_pending:
+            self._external_retry_timer.start()
+        else:
+            self._external_retry_timer.stop()
+
     # ---------- Codex 全员重置追踪交互 ----------
     @safe_slot
     def _codex_initial_fetch(self):
@@ -5195,8 +5278,8 @@ class Island(QWidget):
         self._sync_codex_card()
         self.update()
 
-    def _notify_codex_capsule(self, status, text, width, tray_title, tray_body, toast_text, kind):
-        """统一弹出 Codex 灵动岛胶囊提醒 + 托盘气泡 + 提示音；已展开时改为面板 toast，不叠胶囊。"""
+    def _notify_island_capsule(self, status, text, width, tray_title, tray_body, toast_text, kind):
+        """统一弹出灵动岛胶囊提醒 + 托盘气泡 + 提示音；已展开时改为面板 toast，不叠胶囊。"""
         self._sync_codex_blink_state()
         try:
             self.play_beep()
@@ -5211,14 +5294,14 @@ class Island(QWidget):
             self.show_toast(toast_text)
         elif not self._is_ui_busy():
             self._start_codex_peek(status, text=text, width=width)
-        log(f"codex reminder notified: {kind}")
+        log(f"island reminder notified: {kind}")
 
     def _notify_codex_scheduled(self, status):
         st = status or {}
         when_txt = _fmt_local(st.get("sched_for"))
         type_txt = codex_type_label(st.get("sched_type") or st.get("reset_type"))
         text = f"⏰ Codex 预告 {when_txt} {type_txt} · 点我查看"
-        self._notify_codex_capsule(
+        self._notify_island_capsule(
             st, text, CODEX_SCHED_PEEK_W, "Codex 重置预告",
             f"预告 {when_txt}（本机时间）进行{type_txt}，点灵动岛查看（{st.get('source_name')}）",
             f"Codex 有新的重置预告：{when_txt} · {type_txt}，详情见顶部卡片", "scheduled")
@@ -5227,7 +5310,7 @@ class Island(QWidget):
         st = status or {}
         lvl_cn = "较强" if st.get("watch_level") == "strong" else "一般"
         text = "👀 Codex 重置风声 · 点我查看"
-        self._notify_codex_capsule(
+        self._notify_island_capsule(
             st, text, CODEX_PEEK_W, "Codex 重置风声",
             f"{lvl_cn}观察信号（非官方承诺），点灵动岛查看（{st.get('source_name')}）",
             f"Codex 出现{lvl_cn}重置风声，详情见顶部卡片", "watch")
@@ -5239,7 +5322,7 @@ class Island(QWidget):
         when_txt = _fmt_local(sched_for)
         hours = max(1, _safe_int(item.get("hours"), 1))
         text = f"⏰ 距 Codex 预告重置约 {hours} 小时 · 点我查看"
-        self._notify_codex_capsule(
+        self._notify_island_capsule(
             st, text, CODEX_SCHED_PEEK_W, "Codex 重置预告倒计时",
             f"预告 {when_txt}（本机时间）重置，还有约 {hours} 小时，点灵动岛查看",
             f"距 Codex 预告重置约 {hours} 小时（{when_txt}）", f"countdown-{item.get('milestone', '')}")

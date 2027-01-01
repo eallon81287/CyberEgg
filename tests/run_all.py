@@ -22,6 +22,7 @@ SCRIPTS = [
     "test_codex_feature.py",
     "test_smooth.py",
     "test_core_ui.py",
+    "test_workbench_bridge.py",
 ]
 
 env = os.environ.copy()

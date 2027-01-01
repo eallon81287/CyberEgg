@@ -3,6 +3,8 @@ data.json
 data.json.bak
 data.json.corrupt-*
 codex_tracker.json
+bridge.json
+workbench_state.json
 open_sessions.json
 cyber_egg.log
 cyber_egg.log.*
